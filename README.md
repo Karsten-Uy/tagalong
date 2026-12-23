@@ -2,7 +2,7 @@
 
 # Debug numbers
 
-## Pre PLL
+## Pre PLL at c7f37e2
 93.0 click
 - sub 5ms offset between esitmated click and actual click
   - No significant phase jumps, just a straight line

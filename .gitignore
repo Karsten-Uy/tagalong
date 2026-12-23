@@ -1,4 +1,5 @@
 bash.exe.stackdump
 *.pdf
 *.wav
+data/*
 .venv/*

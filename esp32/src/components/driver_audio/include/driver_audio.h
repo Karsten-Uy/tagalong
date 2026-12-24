@@ -1,0 +1,37 @@
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include "esp_err.h"
+
+/**
+  Audio driver settings. Pins are GPIO numbers.
+*/
+typedef struct {
+    int  sample_rate_hz; // samples per second, e.g. 44100
+    int  block_samples;  // most samples allowed in one driver_audio_write call
+    int  dma_blocks;     // blocks queued for output; fewer = less delay
+    bool auto_clear;    // true: play silence when late; false: repeat old audio
+    int  pin_bclk;       // bit clock, to DAC BCK
+    int  pin_lrck;       // left/right clock, to DAC LCK
+    int  pin_dout;       // audio data out, to DAC DIN
+} driver_audio_config_t;
+
+/**
+  Set up and start the audio output. Call once, before any other function here.
+
+  @param config  Settings; only needs to stay valid during this call
+  @return ESP_OK, or an error if the settings are invalid or setup fails
+ */
+esp_err_t driver_audio_init(const driver_audio_config_t *config);
+
+/**
+  Play one block of mono audio on both output channels.
+
+  Blocks until there is room for the samples, which paces the calling task.
+  Do not call from an interrupt.
+
+  @param block        Samples from -1 to 1; values outside are clipped
+  @param num_samples  Number of samples, at most block_samples
+  @return ESP_OK, or an error if the block was not fully accepted
+ */
+esp_err_t driver_audio_write(const float *block, size_t num_samples);

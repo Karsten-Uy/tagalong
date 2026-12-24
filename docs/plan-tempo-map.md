@@ -40,9 +40,9 @@ and the audio both at bar 1.
 - In Studio One, drop the .mid onto the **tempo track** and set the audio clip to
   **Don't Follow** tempo, so the clip isn't stretched.
 
-Verified on 2026-12-22 with the test files from
-[tools/make_tempo_test.py](../tools/make_tempo_test.py)
-([data/midi_test/](../data/midi_test/)). Studio One imported both a hand-made
+Verified on 2026-12-22 with the test files in
+[data/midi_test/](../data/midi_test/) (the script that generated them is not in
+the repo). Studio One imported both a hand-made
 ritardando map and a beat-by-beat map with a lead-in, and both stayed aligned
 with their audio.
 
@@ -73,6 +73,10 @@ DAWs don't let a plugin set the host tempo anyway.
 - **[Claude]** Sparse endings (fermatas, held chords) leave few onsets. Let the
   user set the last beat by hand.
 - **[Claude]** Other DAWs: Reaper, Cubase, Logic and Pro Tools should import
-  tempo from .mid (untested). Ableton Live doesn't.
+  tempo from .mid (untested). Ableton Live does too, according to
+  [its help page](https://help.ableton.com/hc/en-us/articles/360003387979-Importing-a-tempo-map)
+  (untested): drop the .mid on an Arrangement view MIDI track and accept the
+  tempo import prompt. The file reportedly needs a note, or notes, spanning the
+  whole length of the tempo changes, so the click track may have to stay in.
 - **[owner]** Delivery: a command-line tool, or a small app that lets you drag
   the .mid straight into the DAW.

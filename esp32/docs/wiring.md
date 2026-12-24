@@ -26,10 +26,13 @@ flowchart LR
         DBCK["BCK"]
         DLCK["LCK"]
         DDIN["DIN"]
+        DXSMT["XSMT"]
+        DA3V3["A3V3 (3.3 V out)"]
+        DCFG["FMT, DEMP, FLT"]
         DOUT["Line out L / R / G"]
     end
 
-    AMP["Headphones or audio interface"]
+    AMP["Powered speaker or audio interface"]
 
     E5V -->|power| DVIN
     EGND --- DGND
@@ -37,6 +40,8 @@ flowchart LR
     E15 -->|bit clock| DBCK
     E16 -->|left/right clock| DLCK
     E17 -->|audio data| DDIN
+    DA3V3 -->|unmute| DXSMT
+    EGND --- DCFG
     DOUT --> AMP
 ```
 
@@ -49,17 +54,24 @@ flowchart LR
 | GPIO 16 | LCK | Left/right clock (LRCK, WS) | 44.1 kHz |
 | GPIO 17 | DIN | Audio data, ESP32 → DAC | |
 
-### DAC solder jumpers
+### DAC settings
 
-The labels on this module may be wrong or mirrored. With the power off, use a
-multimeter to trace each pad to its chip pin before trusting them.
+These four pins are on the long header. On our module the solder jumpers on the
+back (H1L to H4L) are all open, so the pins float and the DAC stays muted until
+they are wired.
 
-| Chip pin | Set to | Why |
+| DAC pin | Connect to | Why |
 |---|---|---|
-| **XSMT** | **High** | Low mutes the DAC. Check this first if there is no sound |
-| FMT | Low | Selects I2S format |
-| FLT | Low | Normal filter. High is the low-latency filter, to try later |
-| DEMP | Low | De-emphasis off |
+| **XSMT** | **A3V3** on the DAC | Low mutes the DAC. Check this first if there is no sound |
+| FMT | GND | Selects I2S format |
+| DEMP | GND | De-emphasis off |
+| FLT | GND | Normal filter. High is the low-latency filter, to try later |
+
+FMT sits between XSMT and A3V3, so keep bare metal off the neighbouring pins.
+
+For a permanent build, bridge the jumpers instead: H3L (XSMT) to H, and H1L
+(FLT), H2L (DEMP) and H4L (FMT) to L. Remove the wires first: a pin wired one
+way and bridged the other shorts 3.3 V to GND.
 
 ## Stage 2: add the ADC
 
@@ -152,5 +164,6 @@ unplugged.
    shorted to GND.
 2. Start the sine at 0.1 amplitude, with the headphones off your ears. The
    DAC's line output is loud.
-3. No sound? Check in this order: XSMT, then SCK to GND, then BCK and LCK
+3. No sound, or only a faint hum? Check in this order: XSMT reads about
+   3.3 V, then SCK to GND, then BCK and LCK
    not swapped, then DIN.

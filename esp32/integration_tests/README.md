@@ -7,7 +7,7 @@ together with the hardware. Each folder here is its own small ESP-IDF project.
 |---|---|
 | Board | Freenove ESP32-S3 N16R8, connected by its UART USB port |
 | Audio output | PCM5102 DAC, wired as in [stage 1 of the wiring guide](../docs/wiring.md) |
-| Listening | Headphones or a speaker with its own amplifier, on the DAC output |
+| Listening | A powered speaker on the DAC line output. It cannot drive headphones directly |
 | Software | ESP-IDF v6.1.1 |
 | Code under test | The components in `src/components` |
 | Settings | Pins and audio settings from `src/main/app_config.h`, board settings from `src/sdkconfig.defaults` |

@@ -10,7 +10,8 @@ typedef struct {
     int  sample_rate_hz; // samples per second, e.g. 44100
     int  block_samples;  // most samples allowed in one driver_audio_write call
     int  dma_blocks;     // blocks queued for output; fewer = less delay
-    bool auto_clear;    // true: play silence when late; false: repeat old audio
+    bool auto_clear;     // true: play silence when late; false: repeat old audio
+    int  write_timeout_ms; // longest wait for room in driver_audio_write; at least 10
     int  pin_bclk;       // bit clock, to DAC BCK
     int  pin_lrck;       // left/right clock, to DAC LCK
     int  pin_dout;       // audio data out, to DAC DIN

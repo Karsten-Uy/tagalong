@@ -41,6 +41,7 @@ void app_main(void) {                             // ESP-IDF starts here
         .block_samples  = AUDIO_BLOCK_SAMPLES,
         .dma_blocks     = AUDIO_DMA_BLOCKS,
         .auto_clear     = AUDIO_AUTO_CLEAR,
+        .write_timeout_ms = AUDIO_WRITE_TIMEOUT_MS,
         .pin_bclk       = AUDIO_PIN_BCLK,
         .pin_lrck       = AUDIO_PIN_LRCK,
         .pin_dout       = AUDIO_PIN_DOUT,

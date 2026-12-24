@@ -13,6 +13,7 @@
 #define AUDIO_BLOCK_SAMPLES     128  // 2.9 ms per block
 #define AUDIO_DMA_BLOCKS        3    // blocks queued for output; fewer = less delay
 #define AUDIO_AUTO_CLEAR        true // play silence when late, not old audio
+#define AUDIO_WRITE_TIMEOUT_MS  100  // longer wait than this means output has stopped
 
 #define AUDIO_PIN_BCLK          15
 #define AUDIO_PIN_LRCK          16

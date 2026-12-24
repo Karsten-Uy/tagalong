@@ -9,6 +9,9 @@ IDF_VERSION ?= v6.1.1
 IDF_TOOLS   ?= C:/Espressif/tools
 PROJECT     := src
 
+# Every folder in integration_tests/ that is an ESP-IDF project
+TESTS := $(patsubst %/CMakeLists.txt,%,$(wildcard integration_tests/*/CMakeLists.txt))
+
 # ---- Environment passed to idf.py -------------------------------------------
 export ESPPORT    := $(PORT)
 export ESPBAUD    := $(BAUD)
@@ -22,6 +25,11 @@ SHELL       := powershell.exe
 ACTIVATE := $$env:MSYSTEM = $$null; . '$(IDF_TOOLS)/Microsoft.$(IDF_VERSION).PowerShell_profile.ps1' *> $$null
 IDF       = @$(ACTIVATE); idf.py -C $(PROJECT) $(1); exit $$LASTEXITCODE
 
+define NEWLINE
+
+
+endef
+
 define HELP
 make build       Compile
 make flash       Compile and copy to the board
@@ -33,12 +41,14 @@ make reconfig    Apply changes made to sdkconfig.defaults
 make clean       Delete all build output
 make ports       List serial ports
 
+Integration tests (flash + monitor, replaces the firmware on the board):
+$(foreach t,$(TESTS),  make $(t)$(NEWLINE))
 PORT=$(PORT)  BAUD=$(BAUD)  ESP-IDF=$(IDF_VERSION)
 endef
 
 # ---- Commands ---------------------------------------------------------------
 .DEFAULT_GOAL := help
-.PHONY: help build flash monitor run size menuconfig reconfig clean ports
+.PHONY: help build flash monitor run size menuconfig reconfig clean ports $(TESTS) $(TESTS:%=%/)
 
 help:
 	@$(info $(HELP))exit 0
@@ -53,6 +63,11 @@ monitor:
 	$(call IDF,monitor)
 
 run:
+	$(call IDF,flash monitor)
+
+# Run any integration test by its folder; a trailing slash is fine too.
+$(TESTS) $(TESTS:%=%/): PROJECT = $(@:/=)
+$(TESTS) $(TESTS:%=%/):
 	$(call IDF,flash monitor)
 
 size:

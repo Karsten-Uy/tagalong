@@ -1,5 +1,23 @@
-bash.exe.stackdump
-*.pdf
+# Python
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Audio and local data
+data/
 *.wav
-data/*
-.venv/*
+
+# ESP-IDF (generated; sdkconfig.defaults is the one to commit)
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+
+# Reference documents
+*.pdf
+
+# Crash dumps
+*.stackdump
+
+# Other
+.vscode/

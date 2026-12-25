@@ -1,0 +1,47 @@
+# Environment Description
+
+Model tests check that the C code gives the same results as the Python model in
+`model/tempogram.ipynb`. Both get exactly the same input, and their outputs are
+compared on every frame. They run on a computer, not the board.
+
+| Part | Used here |
+|---|---|
+| Python | 3.9 or newer, with `numpy` |
+| C compiler | `gcc`: `winget install --id BrechtSanders.WinLibs.POSIX.UCRT --exact` |
+| Model | The classes and parameters are read from the notebook, so save it before running a test |
+| Code under test | The components in `src/components`, with the settings from `src/main/app_config.h` |
+
+## Running a test
+
+From `esp32/`:
+
+```
+make model_tests/tracker
+```
+
+`make model_tests` runs all of them. Run them after changing the logic or a
+parameter in either the notebook or the C.
+
+## Tests
+
+| Folder | Compares | Input |
+|---|---|---|
+| `tracker` | Every tuned setting, then state, beats and locks (exactly), phase (within 0.001 cycles), tempo (within 0.01 bpm) | 4 made-up songs with drift, a tempo change, a pause and wrong measurements |
+
+Small differences are normal: the notebook uses `double` and the C uses `float`.
+
+If a test fails, look at the first frame that differs. The later ones are
+usually a result of it.
+
+**Not covered by `tracker`:**
+- `GATE_RATIOS`. The notebook has these numbers in its code, so check them by
+  hand if you change them.
+- Measurements that arrive late. The notebook never has them, so
+  `ut_tracker.c` tests them instead.
+- The beat while SILENT. The C stops it at once, and the notebook at the next
+  measurement.
+
+## Adding a test
+
+Any folder here with a `compare.py` can be run the same way. `notebook.py` loads
+the Python side, and `c_driver.py` builds and runs the C side.

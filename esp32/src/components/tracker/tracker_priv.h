@@ -21,16 +21,18 @@
 #define GATE_PHASE_CYCLES 0.25f
 #define GATE_TEMPO_FRAC   0.10f
 #define GATE_RATIOS       {2.0f, 1.0f / 2.0f, 3.0f / 2.0f, 2.0f / 3.0f} // same music, counted differently
-#define GATE_RATIO_TOL    0.03f  // for x2, x1/2, x3/2 and x2/3
+#define GATE_RATIO_TOL    0.03f  // how close to one of GATE_RATIOS, as a fraction of it
 
 // Re-lock: this long of rejects that agree with each other
 #define RELOCK_SEC        3.5f
 #define RELOCK_MAX_COUNT  32     // room for RELOCK_SEC of rejects
 #define RELOCK_TOL        0.03f
 
-// Enable FSM
+// Energy Tracker
 #define ENERGY_WINDOW_SEC 1.0f
-#define OFF_FRAC          0.01f
-#define LEVEL_TAU_SEC     10.0f
-#define WARMUP_SEC        4.0f
-#define COOLDOWN_SEC      2.0f
+
+// Enable FSM
+#define FSM_OFF_FRAC      0.01f
+#define FSM_LEVEL_TAU_SEC 10.0f
+#define FSM_WARMUP_SEC    4.0f
+#define FSM_COOLDOWN_SEC  2.0f

@@ -42,7 +42,7 @@ typedef enum {
 } tracker_gate_t;
 
 // Gate ratio's defined once at initialization to NOT be allocated in the audio path
-static const float ratios[] = GATE_RATIOS;
+static const float gate_ratios[] = GATE_RATIOS;
 
 // ---- Helpers ----------------------------------------------------------------
 
@@ -167,8 +167,8 @@ static tracker_gate_t tracker_check_gates(tracker_t *tracker, float meas_bpm, fl
 
     // Checks to see if the measured tempo is the same music counted differently, like
     // halftime or double time. If it is ignore
-    for (size_t i = 0; i < sizeof(ratios) / sizeof(ratios[0]); i++) {
-        if (fabsf(ratio / ratios[i] - 1.0f) <= GATE_RATIO_TOL) return GATE_IGNORE;
+    for (size_t i = 0; i < sizeof(gate_ratios) / sizeof(gate_ratios[0]); i++) {
+        if (fabsf(ratio / gate_ratios[i] - 1.0f) <= GATE_RATIO_TOL) return GATE_IGNORE;
     }
 
     bool tempo_ok = fabsf(ratio - 1.0f) <= GATE_TEMPO_FRAC;
@@ -238,10 +238,10 @@ tracker_t *tracker_create(const tracker_config_t *config)
     // Enable FSM
     tracker_enable_fsm_config_t enable_fsm_config = {
         .on_level      = config->on_level,
-        .off_frac      = OFF_FRAC,
-        .level_tau_sec = LEVEL_TAU_SEC,
-        .warmup_sec    = WARMUP_SEC,
-        .cooldown_sec  = COOLDOWN_SEC,
+        .off_frac      = FSM_OFF_FRAC,
+        .level_tau_sec = FSM_LEVEL_TAU_SEC,
+        .warmup_sec    = FSM_WARMUP_SEC,
+        .cooldown_sec  = FSM_COOLDOWN_SEC,
         .update_sec    = tracker->update_sec,
     };
     tracker_enable_fsm_init(&tracker->enable_fsm, &enable_fsm_config);

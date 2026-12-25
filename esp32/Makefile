@@ -9,6 +9,7 @@ IDF_VERSION ?= v6.1.1
 IDF_TOOLS   ?= C:/Espressif/tools
 IDF_SOURCE  ?= C:/esp/$(IDF_VERSION)/esp-idf
 UT_CC       ?= gcc
+PYTHON      ?= python
 PROJECT     := src
 
 # Every folder in integration_tests/ that is an ESP-IDF project
@@ -19,10 +20,14 @@ UT_FILES   := $(wildcard src/components/*/unit_tests/ut_*.c)
 UNIT_TESTS := $(notdir $(basename $(UT_FILES)))
 UT_DIRS    := $(sort $(patsubst %/,%,$(dir $(UT_FILES))))
 
+# Every folder in model_tests/ that has a compare.py
+MODEL_TESTS := $(patsubst %/compare.py,%,$(wildcard model_tests/*/compare.py))
+
 # ---- Environment passed to idf.py -------------------------------------------
 export ESPPORT    := $(PORT)
 export ESPBAUD    := $(BAUD)
 export PYTHONUTF8 := 1
+export UT_CC
 
 # ---- Internals --------------------------------------------------------------
 SHELL       := powershell.exe
@@ -63,6 +68,9 @@ make ports       List serial ports
 Unit tests (on this computer):
   make unit_tests$(foreach t,$(UT_DIRS) $(UNIT_TESTS),$(NEWLINE)  make $(t))
 
+Model tests (C against the notebook, on this computer):
+  make model_tests$(foreach t,$(MODEL_TESTS),$(NEWLINE)  make $(t))
+
 Integration tests (flash + monitor, replaces the firmware on the board):$(foreach t,$(TESTS),$(NEWLINE)  make $(t))
 
 PORT=$(PORT)  BAUD=$(BAUD)  ESP-IDF=$(IDF_VERSION)
@@ -72,7 +80,7 @@ endef
 .DEFAULT_GOAL := help
 .PHONY: help build flash monitor run size menuconfig reconfig clean ports $(TESTS) $(TESTS:%=%/) \
         unit_tests $(UNIT_TESTS) $(UT_DIRS) $(UT_DIRS:%=%/) \
-        $(UT_FILES) FORCE
+        $(UT_FILES) model_tests $(MODEL_TESTS) $(MODEL_TESTS:%=%/) FORCE
 
 help:
 	@$(info $(HELP))exit 0
@@ -110,6 +118,14 @@ $(UNIT_TESTS):
 	@if (-not (Get-Command $(UT_CC) -ErrorAction Ignore)) { '$(UT_NO_CC)'; exit 1 }
 	@New-Item -ItemType Directory -Force build/unit_tests | Out-Null
 	@$(UT_BUILD); if (-not $$?) { exit 1 }; & ./$(UT_EXE); exit $$LASTEXITCODE
+
+# Compare the C with the notebook. Carries on after a failed test, like unit_tests.
+model_tests:
+	@& '$(MAKE)' --no-print-directory -k $(MODEL_TESTS); exit $$LASTEXITCODE
+
+# Run one model test by its folder; a trailing slash is fine too.
+$(MODEL_TESTS) $(MODEL_TESTS:%=%/):
+	@& '$(PYTHON)' $(@:/=)/compare.py; exit $$LASTEXITCODE
 
 size:
 	$(call IDF,size)

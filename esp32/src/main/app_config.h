@@ -4,8 +4,8 @@
   Settings for this device: pins, rates and task setup.
 
   Only files in main/ include this. Pass values to components through their
-  config structs. Algorithm constants (STFT size, tempo range, ...) belong in
-  the component that uses them.
+  config structs. Values that several components share (STFT hop, tempo range,
+  ...) go here too. Constants that only one component uses belong in it.
 */
 
 // ---- driver_audio -----------------------------------------------------------
@@ -18,6 +18,13 @@
 #define AUDIO_PIN_BCLK          15
 #define AUDIO_PIN_LRCK          16
 #define AUDIO_PIN_DOUT          17
+
+// ---- Tempo (shared by the novelty, tempogram and tracker) -------------------
+#define STFT_HOP_SAMPLES        256    // one frame, 5.8 ms
+#define TEMPOGRAM_UPDATE_FRAMES 64     // frames between measurements, 372 ms
+#define TEMPO_MIN_BPM           60.0f
+#define TEMPO_MAX_BPM           220.0f
+#define TRACKER_ON_LEVEL        20.0f  // notebook value; retune with the real input
 
 // ---- driver_controls --------------------------------------------------------
 

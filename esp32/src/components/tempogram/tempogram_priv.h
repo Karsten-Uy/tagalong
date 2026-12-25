@@ -26,6 +26,8 @@
 #define PEAK_MAX_COUNT     4      // strongest peaks to choose from
 #define PEAK_SEARCH_BINS   2      // to each side of the top peak, its half and its double
 #define PEAK_SWITCH_MARGIN 1.0f   // another peak must beat the octave one by this factor
+#define PEAK_OCTAVE_RATIOS {1.0f, 1.0f / 2.0f, 2.0f}   // the top peak, its half and its
+                                                       // double, must have 1.0f
 
 // Hold: once the tempo is steady, a jump away from it needs a much stronger peak
 #define HOLD_GAIN          16.0f
@@ -34,6 +36,7 @@
 
 // Refining the peak
 #define REFINE_MAX_CLIMB   3      // bins
+#define REFINE_MAX_DELTA   0.5f   // bins. Any further, and the next bin would be the top
 
 // The tempos that are tried: bin 0 is min_bpm, and each bin is TEMPO_STEP_BPM faster
 typedef struct {

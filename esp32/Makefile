@@ -7,10 +7,17 @@ PORT        ?= COM5
 BAUD        ?= 460800
 IDF_VERSION ?= v6.1.1
 IDF_TOOLS   ?= C:/Espressif/tools
+IDF_SOURCE  ?= C:/esp/$(IDF_VERSION)/esp-idf
+UT_CC       ?= gcc
 PROJECT     := src
 
 # Every folder in integration_tests/ that is an ESP-IDF project
 TESTS := $(patsubst %/CMakeLists.txt,%,$(wildcard integration_tests/*/CMakeLists.txt))
+
+# Every unit test, by file name: ut_tracker_nco, ...
+UT_FILES   := $(wildcard src/components/*/unit_tests/ut_*.c)
+UNIT_TESTS := $(notdir $(basename $(UT_FILES)))
+UT_DIRS    := $(sort $(patsubst %/,%,$(dir $(UT_FILES))))
 
 # ---- Environment passed to idf.py -------------------------------------------
 export ESPPORT    := $(PORT)
@@ -24,6 +31,18 @@ SHELL       := powershell.exe
 # idf.py refuses to run if it sees Git Bash's MSYSTEM variable, so clear it.
 ACTIVATE := $$env:MSYSTEM = $$null; . '$(IDF_TOOLS)/Microsoft.$(IDF_VERSION).PowerShell_profile.ps1' *> $$null
 IDF       = @$(ACTIVATE); idf.py -C $(PROJECT) $(1); exit $$LASTEXITCODE
+
+# Unit tests run on this computer. Each is built with Unity (it comes with
+# ESP-IDF) and every .c file of the component it belongs to. A test missing its
+# RUN_TEST line is an unused function, which stops the build.
+UNITY    := $(IDF_SOURCE)/components/unity/unity/src
+UT_FILE   = $(filter %/$@.c,$(UT_FILES))
+UT_COMP   = $(patsubst %/unit_tests/$@.c,%,$(UT_FILE))
+UT_EXE    = build/unit_tests/$@.exe
+UT_BUILD  = $(UT_CC) -Wall -Wextra -Werror=unused-function -I$(UT_COMP) -I$(UT_COMP)/include -I$(UNITY) \
+            $(UT_FILE) $(wildcard $(UT_COMP)/*.c) $(UNITY)/unity.c -lm -o $(UT_EXE)
+UT_NO_CC := No C compiler ($(UT_CC)). Install one, then reopen the terminal: \
+            winget install --id BrechtSanders.WinLibs.POSIX.UCRT --exact
 
 define NEWLINE
 
@@ -41,14 +60,19 @@ make reconfig    Apply changes made to sdkconfig.defaults
 make clean       Delete all build output
 make ports       List serial ports
 
-Integration tests (flash + monitor, replaces the firmware on the board):
-$(foreach t,$(TESTS),  make $(t)$(NEWLINE))
+Unit tests (on this computer):
+  make unit_tests$(foreach t,$(UT_DIRS) $(UNIT_TESTS),$(NEWLINE)  make $(t))
+
+Integration tests (flash + monitor, replaces the firmware on the board):$(foreach t,$(TESTS),$(NEWLINE)  make $(t))
+
 PORT=$(PORT)  BAUD=$(BAUD)  ESP-IDF=$(IDF_VERSION)
 endef
 
 # ---- Commands ---------------------------------------------------------------
 .DEFAULT_GOAL := help
-.PHONY: help build flash monitor run size menuconfig reconfig clean ports $(TESTS) $(TESTS:%=%/)
+.PHONY: help build flash monitor run size menuconfig reconfig clean ports $(TESTS) $(TESTS:%=%/) \
+        unit_tests $(UNIT_TESTS) $(UT_DIRS) $(UT_DIRS:%=%/) \
+        $(UT_FILES) FORCE
 
 help:
 	@$(info $(HELP))exit 0
@@ -70,6 +94,23 @@ $(TESTS) $(TESTS:%=%/): PROJECT = $(@:/=)
 $(TESTS) $(TESTS:%=%/):
 	$(call IDF,flash monitor)
 
+# Carries on after a failed test file, and still fails at the end.
+unit_tests:
+	@& '$(MAKE)' --no-print-directory -k $(UNIT_TESTS); exit $$LASTEXITCODE
+
+# Run one component's unit tests by folder; a trailing slash is fine too.
+$(UT_DIRS) $(UT_DIRS:%=%/):
+	@& '$(MAKE)' --no-print-directory -k $(notdir $(basename $(filter $(@:/=)/%,$(UT_FILES)))); exit $$LASTEXITCODE
+
+# Run one unit test by its file.
+$(UT_FILES):
+	@& '$(MAKE)' --no-print-directory $(notdir $(basename $@)); exit $$LASTEXITCODE
+
+$(UNIT_TESTS):
+	@if (-not (Get-Command $(UT_CC) -ErrorAction Ignore)) { '$(UT_NO_CC)'; exit 1 }
+	@New-Item -ItemType Directory -Force build/unit_tests | Out-Null
+	@$(UT_BUILD); if (-not $$?) { exit 1 }; & ./$(UT_EXE); exit $$LASTEXITCODE
+
 size:
 	$(call IDF,size)
 
@@ -87,3 +128,9 @@ clean:
 
 ports:
 	@Get-CimInstance Win32_PnPEntity -Filter "Name LIKE '%(COM%'" | ForEach-Object Name
+
+# Paths copied from VS Code start at the repo root, so drop the leading esp32/.
+esp32/%: FORCE
+	@& '$(MAKE)' --no-print-directory $*; exit $$LASTEXITCODE
+
+FORCE:

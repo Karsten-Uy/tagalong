@@ -38,6 +38,8 @@
 #define REFINE_MAX_CLIMB   3      // bins
 #define REFINE_MAX_DELTA   0.5f   // bins. Any further, and the next bin would be the top
 
+#define COMBINE_MIN_MAX    1e-12f // a highest value below this counts as silence
+
 // The tempos that are tried: bin 0 is min_bpm, and each bin is TEMPO_STEP_BPM faster
 typedef struct {
     float min_bpm;

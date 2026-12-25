@@ -17,6 +17,7 @@ From `esp32/`:
 
 ```
 make model_tests/novelty
+make model_tests/tempogram
 make model_tests/tracker
 ```
 
@@ -28,12 +29,21 @@ parameter in either the notebook or the C.
 | Folder | Compares | Input |
 |---|---|---|
 | `novelty` | Every tuned setting, then each novelty value (within 0.001; peaks are 20 to 200) | 5 s each of made-up notes and three recordings from `data/wav`. Recordings that are not there are skipped, as that folder is not in git |
+| `tempogram` | Every tuned setting, then each measurement: frame (exactly), phase (within 0.001 cycles), tempo (within 0.01 bpm) | A made-up song with a tempo change and a pause, and up to 40 s each of three recordings from `data/wav` |
 | `tracker` | Every tuned setting, then state, beats and locks (exactly), phase (within 0.001 cycles), tempo (within 0.01 bpm) | 4 made-up songs with drift, a tempo change, a pause and wrong measurements |
 
 Small differences are normal: the notebook uses `double` and the C uses `float`.
 
 If a test fails, look at the first frame that differs. The later ones are
 usually a result of it.
+
+**Not covered by `tempogram`:**
+- `PEAK_OCTAVE_RATIOS`, `REFINE_MAX_CLIMB`, `REFINE_MAX_DELTA` and
+  `COMBINE_MIN_MAX`. The notebook has these numbers in its code, so check them
+  by hand if you change them.
+- The first 4 s of playing (WARMUP) only have to match within 0.5 bpm, and SILENT
+  only has to match in timing. With just a few beats in the window, rounding can
+  move the peak by a bin. The tracker does not use the phase in either.
 
 **Not covered by `tracker`:**
 - `GATE_RATIOS`. The notebook has these numbers in its code, so check them by

@@ -8,12 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-// TODO: delete this line once every helper below is called
-#pragma GCC diagnostic ignored "-Wunused-function"
-
 // What is inside a tempogram_t. Defined here and not in tempogram.h, so that other
 // components can only hold a pointer to one, and the _priv.h files stay private.
 struct tempogram {
+
     // Settings
     float frame_sec;
     int   update_frames;
@@ -21,8 +19,8 @@ struct tempogram {
     tempogram_grid_t grid;
 
     // Parts
-    tempogram_fourier_t fourier;
     tempogram_acf_t     acf;
+    tempogram_fourier_t fourier;
     tempogram_peak_t    peak;
 
     // The window
@@ -49,8 +47,25 @@ struct tempogram {
  */
 static void tempogram_combine(tempogram_t *tempogram)
 {
-    // TODO: in silence the highest value is 0, so do not divide by it
-    (void)tempogram;
+    // The highest value of each
+    float power_max = 0.0f;
+    float acf_max   = 0.0f;
+    for (int i = 0; i < tempogram->grid.bins; i++) {
+        if (tempogram->power[i] > power_max) {
+            power_max = tempogram->power[i];
+        }
+        if (tempogram->acf_score[i] > acf_max) {
+            acf_max = tempogram->acf_score[i];
+        }
+    }
+
+    // Scales the highest value to 1. In silence it's 0, so use 0 instead of dividing by it
+    float power_scale = power_max > COMBINE_MIN_MAX ? 1.0f / power_max : 0.0f;
+    float acf_scale   = acf_max > COMBINE_MIN_MAX ? 1.0f / acf_max : 0.0f;
+
+    for (int i = 0; i < tempogram->grid.bins; i++) {
+        tempogram->score[i] = (tempogram->power[i] * power_scale + tempogram->acf_score[i] * acf_scale) / 2.0f;
+    }
 }
 
 /**
@@ -63,34 +78,99 @@ static void tempogram_combine(tempogram_t *tempogram)
  */
 static float tempogram_centre_phase(const tempogram_t *tempogram, int bin)
 {
-    // TODO: atan2f(im, re) / TWO_PI is the phase at the oldest frame. The centre is
-    // (win_frames - 1) / 2 frames later. Use the bin's tempo, not the refined one,
-    // because the phase was measured against the bin's wave. Then dsp_wrap_phase
-    (void)tempogram, (void)bin;
-    return 0.0f;
+    // theta = arctan2(imag, real) is the beat phase RELATIVE TO THE BIN'S REFERENCE WAVE
+    // cos(2*pi*omega_bin*m), which has phase 0 at m = 0 (the oldest frame in the window).
+    // Dividing by TWO_PI turns radians into cycles
+    float oldest_phase    = atan2f(tempogram->im[bin], tempogram->re[bin]) / TWO_PI;
+
+    // How far the beat moves in one frame: beats per minute -> per second -> per frame.
+    // The bin's own tempo, not the refined one, as the phase was measured against its wave
+    float beats_per_frame = tempogram_grid_bpm(&tempogram->grid, bin) / 60.0f * tempogram->frame_sec;
+
+    // Frames from the oldest one to the centre. - 1 because the oldest is frame 0, so the
+    // newest is win_frames - 1. Can end in .5, between two frames
+    float centre_frames   = (float)(tempogram->win_frames - 1) / 2.0f;
+
+    // Move the phase forward to the centre, and drop the whole beats
+    return dsp_wrap_phase(oldest_phase + beats_per_frame * centre_frames);
 }
 
 // ---- Public functions -------------------------------------------------------
 
 tempogram_t *tempogram_create(const tempogram_config_t *config)
 {
-    // TODO: check the settings, work out win_frames and the grid, check that they fit their
-    // arrays, allocate, then init the three parts
-    (void)config;
-    return NULL;
+    // Check the settings. !(x > 0) also catches NaN
+    if (config == NULL || !(config->frame_sec > 0.0f)) return NULL;
+    if (!(config->tempo_min_bpm > 0.0f) || !(config->tempo_max_bpm > config->tempo_min_bpm)) return NULL;
+
+    // Sizes checks, which must fit their arrays
+    int win_frames = (int)lrintf(WINDOW_SEC / config->frame_sec);
+    int bins       = (int)lrintf((config->tempo_max_bpm - config->tempo_min_bpm) / TEMPO_STEP_BPM) + 1;
+    if (win_frames < 1 || win_frames > WINDOW_MAX_FRAMES) return NULL;
+    if (bins > TEMPO_MAX_BINS) return NULL;
+    if (config->update_frames < 1 || config->update_frames > win_frames) return NULL;
+
+    // Allocate tempogram
+    tempogram_t *tempogram = calloc(1, sizeof(*tempogram));
+    if (tempogram == NULL) return NULL;
+
+    // Prepare the struct
+    tempogram->frame_sec     = config->frame_sec;
+    tempogram->update_frames = config->update_frames;
+    tempogram->win_frames    = win_frames;
+    tempogram->grid.min_bpm = config->tempo_min_bpm;
+    tempogram->grid.bins    = bins;
+
+    // Initialize the various components
+    tempogram_fourier_init(&tempogram->fourier, &tempogram->grid, win_frames, config->frame_sec);
+    tempogram_acf_init(&tempogram->acf, &tempogram->grid, win_frames, config->frame_sec);
+    tempogram_peak_init(&tempogram->peak, &tempogram->grid);
+
+    return tempogram;
 }
 
 bool tempogram_process(tempogram_t *tempogram, float novelty, tempogram_measurement_t *meas)
 {
-    // TODO: add the frame to the window. Once it is full: both tempograms, combine, select,
-    // refine, fill in meas, then move the window along by update_frames
-    (void)tempogram, (void)novelty, (void)meas;
-    return false;
-}
+    // Add this frame to the window
+    tempogram->novelty[tempogram->novelty_count] = novelty;
+    tempogram->novelty_count++;
+    tempogram->frames++;
 
+    // Not full yet
+    if (tempogram->novelty_count < tempogram->win_frames) return false;
+
+    // Measure every tempo in both ways
+    tempogram_fourier_compute(&tempogram->fourier, tempogram->novelty, tempogram->re, tempogram->im);
+    tempogram_acf_compute(&tempogram->acf, tempogram->novelty, tempogram->acf_score);
+    for (int i = 0; i < tempogram->grid.bins; i++) {
+        tempogram->power[i] = tempogram->re[i] * tempogram->re[i] + tempogram->im[i] * tempogram->im[i];
+    }
+
+    // Choose a tempo, then find it exactly
+    tempogram_combine(tempogram);
+    int   bin = tempogram_peak_select(&tempogram->peak, tempogram->score);
+    float bpm;
+    int   top = tempogram_peak_refine(&tempogram->grid, tempogram->power, bin, &bpm);
+
+    // The measurement
+    meas->newest_frame      = tempogram->frames - 1; // the first frame is 0
+    meas->centre_age_frames = (float)(tempogram->win_frames - 1) / 2.0f;
+    meas->centre_phase      = tempogram_centre_phase(tempogram, top);
+    meas->bpm               = bpm;
+
+    // Drop the oldest update_frames values, by moving the rest to the front
+    int keep = tempogram->win_frames - tempogram->update_frames;
+    memmove(tempogram->novelty, &tempogram->novelty[tempogram->update_frames],
+            (size_t)keep * sizeof(tempogram->novelty[0]));
+    tempogram->novelty_count = keep;
+
+    return true;
+}
 void tempogram_reset(tempogram_t *tempogram)
 {
-    // TODO: reset the peak chooser and set the novelty to 0. Leave novelty_count and frames
-    // alone, or measurements would stop for 8 s
-    (void)tempogram;
+    tempogram_peak_reset(&tempogram->peak);
+
+    // Clear the values but keep novelty_count, or there would be no measurements until
+    // the window fills up again, which takes 8 s
+    memset(tempogram->novelty, 0, sizeof(tempogram->novelty));
 }

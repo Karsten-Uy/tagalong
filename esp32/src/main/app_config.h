@@ -35,3 +35,7 @@
 #define AUDIO_TASK_CORE         1
 #define AUDIO_TASK_PRIORITY     20
 #define AUDIO_TASK_STACK_BYTES  4096
+
+// ---- Asserts ----------------------------------------------------------------
+_Static_assert(STFT_HOP_SAMPLES % AUDIO_BLOCK_SAMPLES == 0,
+               "the STFT hop must be a whole number of audio blocks");

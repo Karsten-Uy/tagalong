@@ -16,6 +16,7 @@ compared on every frame. They run on a computer, not the board.
 From `esp32/`:
 
 ```
+make model_tests/novelty
 make model_tests/tracker
 ```
 
@@ -26,6 +27,7 @@ parameter in either the notebook or the C.
 
 | Folder | Compares | Input |
 |---|---|---|
+| `novelty` | Every tuned setting, then each novelty value (within 0.001; peaks are 20 to 200) | 5 s each of made-up notes and three recordings from `data/wav`. Recordings that are not there are skipped, as that folder is not in git |
 | `tracker` | Every tuned setting, then state, beats and locks (exactly), phase (within 0.001 cycles), tempo (within 0.01 bpm) | 4 made-up songs with drift, a tempo change, a pause and wrong measurements |
 
 Small differences are normal: the notebook uses `double` and the C uses `float`.
@@ -44,4 +46,5 @@ usually a result of it.
 ## Adding a test
 
 Any folder here with a `compare.py` can be run the same way. `notebook.py` loads
-the Python side, and `c_driver.py` builds and runs the C side.
+the Python side, `c_driver.py` builds and runs the C side, and `settings.py`
+compares the settings.

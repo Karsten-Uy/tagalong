@@ -1,8 +1,5 @@
-idf_component_register(SRCS "tracker.c"
-                            "tracker_enable_fsm.c"
-                            "tracker_energy.c"
-                            "tracker_nco.c"
-                            "tracker_phase_detector.c"
+idf_component_register(SRCS "novelty.c"
+                            "novelty_fft.c"
                        INCLUDE_DIRS "include")
 
 target_compile_options(${COMPONENT_LIB} PRIVATE

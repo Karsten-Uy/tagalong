@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -15,6 +16,13 @@ AUDIO_NAMES = {"librosa", "raw_audio"}  # parameter lines that use these load au
 
 def _names(node):
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
+def _get_window(name, length):
+    """scipy.signal.get_window, for the one window the notebook uses, so scipy is not needed."""
+    if name != "hann":
+        raise NotImplementedError(f"window {name!r}")
+    return 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(length) / length)
 
 
 class Notebook:
@@ -28,13 +36,17 @@ class Notebook:
                 self._cells.append(ast.parse(source).body)
             except SyntaxError:
                 pass  # a cell with notebook-only commands
-        self.names = dict(np=np, math=math, Enum=Enum, dataclass=dataclass)
+        self.names = dict(np=np, math=math, Enum=Enum, dataclass=dataclass,
+                          signal=SimpleNamespace(get_window=_get_window))
 
         # The parameters: the plain assignments of the cell that sets Fs
         params = next(cell for cell in self._cells if self._find_assign(cell, "Fs"))
         for node in params:
             if isinstance(node, ast.Assign) and not _names(node) & AUDIO_NAMES:
                 self._run(node)
+
+        # The runner: the cell that puts the whole pipeline together
+        self._runner = next(cell for cell in self._cells if self._find_calls(cell, "tracker", "trackerPll"))
 
         # The classes, without the test code around them
         wanted = set(classes)
@@ -51,12 +63,11 @@ class Notebook:
         return self.names[name]
 
     def create(self, variable, class_name):
-        """A new object, made with the notebook's own `variable = class_name(...)` line."""
-        found = [node for cell in self._cells for node in self._find_assign(cell, variable)
-                 if isinstance(node.value, ast.Call) and _names(node.value.func) == {class_name}]
+        """A new object, made with the runner cell's own `variable = class_name(...)` line."""
+        found = self._find_calls(self._runner, variable, class_name)
         if len(found) != 1:
             raise LookupError(f"expected one '{variable} = {class_name}(...)', found {len(found)}")
-        # The runner cell calls the sample rate sr. It is loaded with sr=Fs
+        # The runner calls the sample rate sr. It is loaded with sr=Fs
         return eval(compile(ast.Expression(found[0].value), NOTEBOOK.name, "eval"),
                     {**self.names, "sr": self.names["Fs"]})
 
@@ -67,3 +78,8 @@ class Notebook:
     def _find_assign(cell, name):
         return [node for node in cell if isinstance(node, ast.Assign)
                 and any(isinstance(t, ast.Name) and t.id == name for t in node.targets)]
+
+    @classmethod
+    def _find_calls(cls, cell, variable, class_name):
+        return [node for node in cls._find_assign(cell, variable)
+                if isinstance(node.value, ast.Call) and _names(node.value.func) == {class_name}]

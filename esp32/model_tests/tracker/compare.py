@@ -4,7 +4,6 @@ From esp32/:  make model_tests/tracker
 """
 
 import math
-import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +13,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import c_driver
 from notebook import Notebook
+from settings import compare_settings
 
 SONGS = 4
 PHASE_LIMIT = 1e-3  # cycles; the notebook uses double and the C uses float
@@ -51,28 +51,6 @@ TRACKER_SETTINGS = {
     "FSM_COOLDOWN_SEC": "enable_cooldown_sec",
 }
 C_ONLY = {"RELOCK_MAX_COUNT", "GATE_RATIOS"}  # an array size, and a list the notebook has in its code
-
-
-def compare_settings(nb):
-    """Prints every setting that differs. Returns True if they all match."""
-    src = c_driver.ESP32 / "src"
-    problems = []
-    for path, names in ((src / "main" / "app_config.h", APP_SETTINGS),
-                        (src / "components" / "tracker" / "tracker_priv.h", TRACKER_SETTINGS)):
-        defines = dict(re.findall(r"^#define\s+(\w+)\s+(\S+)", path.read_text(encoding="utf-8"), re.M))
-        for c_name, model_name in names.items():
-            if c_name not in defines:
-                problems.append(f"{c_name} is not in {path.name}")
-            elif not math.isclose(float(defines[c_name].rstrip("f")), nb[model_name], rel_tol=1e-6):
-                problems.append(f"{c_name} is {defines[c_name]}, but {model_name} is {nb[model_name]}")
-        if names is TRACKER_SETTINGS:
-            for c_name in defines.keys() - names.keys() - C_ONLY:
-                problems.append(f"{c_name} is new: add it to TRACKER_SETTINGS or C_ONLY in compare.py")
-
-    print("settings: FAIL" if problems else f"settings: PASS  {len(APP_SETTINGS) + len(TRACKER_SETTINGS)} match")
-    for problem in problems:
-        print(f"  {problem}")
-    return not problems
 
 
 def make_song(seed, frame_sec, window, update_frames):
@@ -187,7 +165,7 @@ def main():
     exe = c_driver.build("tracker", Path(__file__).with_name("driver.c"))
     frame_sec = nb["H"] / nb["Fs"]
 
-    settings_match = compare_settings(nb)
+    settings_match = compare_settings(nb, "tracker", APP_SETTINGS, TRACKER_SETTINGS, C_ONLY)
     passed = 0
     for seed in range(SONGS):
         novelty, measurements = make_song(seed, frame_sec, nb["W"], nb["tempogram_update"])

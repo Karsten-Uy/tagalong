@@ -1,4 +1,5 @@
 #include "tracker_nco_priv.h"
+#include "dsp_math.h"
 #include <assert.h>
 #include <math.h>
 
@@ -34,9 +35,7 @@ void tracker_nco_lock(tracker_nco_t *nco, float phase, float bpm)
 {
     assert(bpm > 0.0f);
 
-    // floorf, not fmodf: fmodf keeps the sign, so -0.25 would stay negative
-    nco->phase = phase - floorf(phase);
-    if (nco->phase >= 1.0f) nco->phase = 0.0f; // a tiny negative phase rounds up to 1
+    nco->phase = dsp_wrap_phase(phase);
     nco->bpm = bpm;
 }
 

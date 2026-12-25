@@ -5,9 +5,6 @@
   novelty component. Settings that other components share are in novelty_config_t.
 */
 
-// Maths
-#define TWO_PI 6.28318531f
-
 // STFT
 #define STFT_WINDOW_SAMPLES 1024 // a power of 2, for the FFT
 #define STFT_BINS           (STFT_WINDOW_SAMPLES / 2 + 1)

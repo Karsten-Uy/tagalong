@@ -1,8 +1,8 @@
 #include "tracker_phase_detector_priv.h"
+#include "dsp_math.h"
 #include <assert.h>
 #include <math.h>
 
-#define TWO_PI    6.28318531f
 #define MIN_LEVEL 1e-9f // quieter than this is silence: no confidence, no divide by 0
 
 void tracker_phase_detector_init(tracker_phase_detector_t *pd, float frame_sec, float tau_sec)

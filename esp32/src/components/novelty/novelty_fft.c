@@ -1,4 +1,5 @@
 #include "novelty_fft_priv.h"
+#include "dsp_math.h"
 #include <math.h>
 
 _Static_assert((STFT_WINDOW_SAMPLES & (STFT_WINDOW_SAMPLES - 1)) == 0,

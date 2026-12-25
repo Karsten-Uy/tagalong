@@ -1,5 +1,6 @@
 #include <assert.h>
 #include "novelty.h"
+#include "dsp_math.h"
 #include "novelty_fft_priv.h"
 #include "novelty_priv.h"
 #include <math.h>
@@ -148,9 +149,7 @@ novelty_t *novelty_create(const novelty_config_t *config)
     novelty->has_prev     = false;
 
     // Work out the Hann window once here, because cosf is too slow to repeat on every frame
-    for (int i = 0; i < STFT_WINDOW_SAMPLES; i++) {
-        novelty->window[i] = 0.5f - 0.5f * cosf(TWO_PI * (float)i / STFT_WINDOW_SAMPLES);
-    }
+    dsp_hann(novelty->window, STFT_WINDOW_SAMPLES);
 
     // Prep other structures
     novelty_fft_init(&novelty->fft);

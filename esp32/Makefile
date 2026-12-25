@@ -38,13 +38,15 @@ ACTIVATE := $$env:MSYSTEM = $$null; . '$(IDF_TOOLS)/Microsoft.$(IDF_VERSION).Pow
 IDF       = @$(ACTIVATE); idf.py -C $(PROJECT) $(1); exit $$LASTEXITCODE
 
 # Unit tests run on this computer. Each is built with Unity (it comes with
-# ESP-IDF) and every .c file of the component it belongs to. A test missing its
-# RUN_TEST line is an unused function, which stops the build.
+# ESP-IDF) and every .c file of the component it belongs to. dsp_math has only a
+# header, so any component can use it. A test missing its RUN_TEST line is an
+# unused function, which stops the build.
 UNITY    := $(IDF_SOURCE)/components/unity/unity/src
 UT_FILE   = $(filter %/$@.c,$(UT_FILES))
 UT_COMP   = $(patsubst %/unit_tests/$@.c,%,$(UT_FILE))
 UT_EXE    = build/unit_tests/$@.exe
-UT_BUILD  = $(UT_CC) -Wall -Wextra -Werror=unused-function -I$(UT_COMP) -I$(UT_COMP)/include -I$(UNITY) \
+UT_BUILD  = $(UT_CC) -Wall -Wextra -Werror=unused-function -I$(UT_COMP) -I$(UT_COMP)/include \
+            -Isrc/components/dsp_math/include -I$(UNITY) \
             $(UT_FILE) $(wildcard $(UT_COMP)/*.c) $(UNITY)/unity.c -lm -o $(UT_EXE)
 UT_NO_CC := No C compiler ($(UT_CC)). Install one, then reopen the terminal: \
             winget install --id BrechtSanders.WinLibs.POSIX.UCRT --exact

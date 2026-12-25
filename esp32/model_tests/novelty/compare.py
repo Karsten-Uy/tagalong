@@ -30,7 +30,7 @@ NOVELTY_SETTINGS = {
     "LOG_GAMMA": "gamma",
     "MEAN_FRAMES": "M",
 }
-C_ONLY = {"TWO_PI", "STFT_BINS"}
+C_ONLY = {"STFT_BINS"}
 
 
 def make_plucks(rate):

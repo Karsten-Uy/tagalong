@@ -8,6 +8,7 @@ From esp32/:
 */
 
 #include "novelty_fft_priv.h"
+#include "dsp_math.h"
 #include "unity.h"
 #include <math.h>
 #include <stdint.h>

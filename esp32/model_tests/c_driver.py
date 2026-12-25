@@ -20,7 +20,8 @@ def build(component, driver):
     exe = ESP32 / "build" / "model_tests" / f"{component}.exe"
     exe.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra",
-                    f"-I{folder / 'include'}", f"-I{ESP32 / 'src' / 'main'}",
+                    f"-I{folder / 'include'}", f"-I{folder.parent / 'dsp_math' / 'include'}",
+                    f"-I{ESP32 / 'src' / 'main'}",
                     str(driver), *map(str, sorted(folder.glob("*.c"))), "-lm", "-o", str(exe)],
                    check=True)
     return exe

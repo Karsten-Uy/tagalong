@@ -8,6 +8,7 @@
   A "frame" is one novelty value (one STFT hop). Frame 0 is the first
   tracker_tick call. Not thread-safe: use a tracker from one task only.
 */
+
 typedef struct tracker tracker_t;
 
 typedef struct {
@@ -23,7 +24,7 @@ typedef enum {
     TRACKER_WARMUP,   // playing has started, not trusted yet
     TRACKER_PLAYING,  // following the music
     TRACKER_COOLDOWN, // playing may have stopped; the beat carries on
-} tracker_state_t;
+} tracker_fsm_state_t;
 
 // One tempogram result: what its window measured, at the window's centre
 typedef struct {
@@ -34,7 +35,7 @@ typedef struct {
 } tracker_measurement_t;
 
 typedef struct {
-    tracker_state_t state;
+    tracker_fsm_state_t state;
     bool  active; // true: there is a beat to follow; false: ignore the fields below
     bool  beat;   // true: a beat fell inside this frame
     float phase;  // cycles since the last beat, 0 to 1; can dip just below 0
@@ -47,7 +48,7 @@ typedef struct {
   @param config  Settings; only needs to stay valid during this call
   @return The tracker, or NULL if the settings are invalid or memory ran out
  */
-tracker_t *tracker_init(const tracker_config_t *config);
+tracker_t *tracker_create(const tracker_config_t *config);
 
 /**
   Advance the beat by one frame. Call once for every novelty value.
@@ -64,6 +65,7 @@ void tracker_tick(tracker_t *tracker, float novelty, tracker_output_t *out);
 
   @param tracker  The tracker
   @param meas     The measurement
+  @param out      The output
   @return true if the phase jumped to a new beat instead of being nudged
  */
-bool tracker_update(tracker_t *tracker, const tracker_measurement_t *meas);
+bool tracker_update(tracker_t *tracker, const tracker_measurement_t *meas, tracker_output_t *out);

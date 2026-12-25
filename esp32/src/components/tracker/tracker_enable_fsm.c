@@ -32,7 +32,7 @@ void tracker_enable_fsm_init(tracker_enable_fsm_t *fsm, const tracker_enable_fsm
     fsm->count = 0;
 }
 
-tracker_state_t tracker_enable_fsm_process(tracker_enable_fsm_t *fsm, float energy)
+tracker_fsm_state_t tracker_enable_fsm_process(tracker_enable_fsm_t *fsm, float energy)
 {
     float off_level = fsm->off_frac * fsm->play_level;
 

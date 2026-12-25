@@ -26,7 +26,7 @@ typedef struct {
     int   cooldown_updates;
 
     // State
-    tracker_state_t state;
+    tracker_fsm_state_t state;
     float play_level;       // how loud the playing is
     int   count;            // updates spent in WARMUP or COOLDOWN
 } tracker_enable_fsm_t;
@@ -46,4 +46,4 @@ void tracker_enable_fsm_init(tracker_enable_fsm_t *fsm, const tracker_enable_fsm
   @param energy  Novelty energy now, from tracker_energy_get
   @return The new state, also in fsm->state
  */
-tracker_state_t tracker_enable_fsm_process(tracker_enable_fsm_t *fsm, float energy);
+tracker_fsm_state_t tracker_enable_fsm_process(tracker_enable_fsm_t *fsm, float energy);

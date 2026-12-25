@@ -32,7 +32,7 @@ void setUp(void)
 void tearDown(void) {}
 
 // Returns the state after the last update
-static tracker_state_t feed(float energy, int updates)
+static tracker_fsm_state_t feed(float energy, int updates)
 {
     for (int k = 0; k < updates; k++) tracker_enable_fsm_process(&fsm, energy);
     return fsm.state;

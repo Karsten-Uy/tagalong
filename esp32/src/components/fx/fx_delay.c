@@ -36,23 +36,14 @@ struct fx_delay {
 // ---- Helpers ----------------------------------------------------------------
 
 /**
-  @return value, limited to the range low to high
- */
-static float clamp(float value, float low, float high)
-{
-    return fminf(fmaxf(value, low), high);
-}
-
-/**
   Work out target_delay_samples from the tempo and the note.
 
   @param delay  The delay, with bpm and note set
  */
 static void fx_delay_update_target(fx_delay_t *delay)
 {
-    // TODO: samples in one beat (60 / bpm seconds), times the note's length in beats
-    // (FX_NOTE_BEATS). Limit it to 1 to max_delay_samples
-    (void)delay;
+    float samples = FX_NOTE_BEATS[delay->note] * 60.0f / delay->bpm * delay->sample_rate_hz;
+    delay->target_delay_samples = clamp(samples, 1.0f, delay->max_delay_samples);
 }
 
 /**
@@ -62,11 +53,11 @@ static void fx_delay_update_target(fx_delay_t *delay)
  */
 static void fx_delay_smooth(fx_delay_t *delay)
 {
-    // TODO: delay_samples moves by the difference to its target, but by at most
-    // DELAY_MAX_STEP either way
-
-    // TODO: mix, feedback and wet_gain each move by smooth * (target - current)
-    (void)delay;
+    // Move each value one small step towards its target
+    delay->delay_samples += clamp(delay->target_delay_samples - delay->delay_samples, -DELAY_MAX_STEP, DELAY_MAX_STEP);
+    delay->mix           += delay->smooth * (delay->target_mix - delay->mix);
+    delay->feedback      += delay->smooth * (delay->target_feedback - delay->feedback);
+    delay->wet_gain      += delay->smooth * (delay->target_wet_gain - delay->wet_gain);
 }
 
 /**
@@ -78,15 +69,19 @@ static void fx_delay_smooth(fx_delay_t *delay)
  */
 static float fx_delay_read(const fx_delay_t *delay)
 {
-    // TODO: split delay_samples into a whole part and a fraction (26460.25 -> 26460, 0.25)
+    // Isolate whole and fractional components
+    int whole   = (int) delay->delay_samples;
+    float frac  = delay->delay_samples - (float)whole;
 
-    // TODO: find the two samples: "newer" is the whole part behind buffer_index, "older" is
-    // one further back. An index below 0 wraps round: add buffer_length. (Python's % does
-    // this by itself, but in C -3 % 10 is -3)
+    // Find the whole number indices of 2 samples around the fractional value, wrapping
+    // accordingly
+    int newer_idx = delay->buffer_index - whole;
+    if (newer_idx < 0) newer_idx = delay->buffer_length + newer_idx;
+    int older_idx = delay->buffer_index - whole - 1;
+    if (older_idx < 0) older_idx = delay->buffer_length + older_idx;
 
-    // TODO: return newer + fraction * (older - newer)
-    (void)delay;
-    return 0.0f;
+    // Blend the two samples: the closer one counts more
+    return delay->buffer[newer_idx] + frac * (delay->buffer[older_idx] - delay->buffer[newer_idx]);
 }
 
 /**
@@ -97,9 +92,8 @@ static float fx_delay_read(const fx_delay_t *delay)
  */
 static void fx_delay_write(fx_delay_t *delay, float sample)
 {
-    // TODO: store it at buffer_index, then advance buffer_index, back to 0 at the end
-    (void)delay;
-    (void)sample;
+    delay->buffer[delay->buffer_index] = sample;
+    delay->buffer_index = (delay->buffer_index + 1) % delay->buffer_length;
 }
 
 // ---- Public functions -------------------------------------------------------
@@ -140,63 +134,68 @@ fx_delay_t *fx_delay_create(const fx_delay_config_t *config)
 
 void fx_delay_reset(fx_delay_t *delay)
 {
-    // TODO: clear the buffer and go back to its start. sizeof(delay->buffer) is only the
+    // Clear the buffer and go back to its start. sizeof(delay->buffer) is only the
     // size of the pointer, so use buffer_length
+    memset(delay->buffer, 0, delay->buffer_length * sizeof(float));
+    delay->buffer_index = 0;
 
-    // TODO: set the four current values equal to their targets
-    (void)delay;
+    // Set the four current values equal to their targets
+    delay->delay_samples = delay->target_delay_samples;
+    delay->mix           = delay->target_mix;
+    delay->feedback      = delay->target_feedback;
+    delay->wet_gain      = delay->target_wet_gain;
 }
 
 void fx_delay_set_bpm(fx_delay_t *delay, float bpm)
 {
-    // TODO: ignore 0 and below, otherwise keep it and update the target
-    (void)bpm;
+    // ignore 0 and below, otherwise keep it and update the target
+    if (bpm <= 0.0f) return;
+
+    delay->bpm = bpm;
     fx_delay_update_target(delay);
 }
 
 void fx_delay_set_note(fx_delay_t *delay, fx_note_t note)
 {
-    // TODO: ignore a note outside 0 to FX_NOTE_COUNT - 1, because it would read past the
-    // end of FX_NOTE_BEATS. Otherwise keep it and update the target
-    (void)note;
+    if (note < 0 || note >= FX_NOTE_COUNT) return;
+
+    delay->note = note;
     fx_delay_update_target(delay);
 }
 
 void fx_delay_set_mix(fx_delay_t *delay, float mix)
 {
-    // TODO: limit to 0 to 1, and set the target
-    (void)delay;
-    (void)mix;
+    delay->target_mix = clamp(mix, 0.0f, 1.0f);
 }
 
 void fx_delay_set_feedback(fx_delay_t *delay, float feedback)
 {
-    // TODO: limit to 0 to DELAY_MAX_FEEDBACK, and set the target
-    (void)delay;
-    (void)feedback;
+    delay->target_feedback = clamp(feedback, 0.0f, DELAY_MAX_FEEDBACK);
 }
 
 void fx_delay_set_enabled(fx_delay_t *delay, bool enabled)
 {
-    // TODO: set target_wet_gain to 1 or 0
-    (void)delay;
-    (void)enabled;
+    delay->target_wet_gain = enabled ? 1.0f : 0.0f;
 }
 
 void fx_delay_process(fx_delay_t *delay, const float *in, float *out, int num_samples)
 {
     for (int n = 0; n < num_samples; n++) {
-        float dry = in[n]; // copied first, because out can be the same array
 
+        // extract in samples
+        float dry = in[n];
+
+        // Increment params towards their targets if applicable
         fx_delay_smooth(delay);
+
+        // Get wet value
         float wet = fx_delay_read(delay);
 
-        // TODO: store dry + feedback * wet, limited to -1 to 1, instead of only dry
-        fx_delay_write(delay, dry);
+        // Write mixed value to ring buffer
+        fx_delay_write(delay, clamp(dry + delay->feedback * wet, -1.0f, 1.0f));
 
-        // TODO: output the mix, limited to -1 to 1. The share of wet is mix * wet_gain, and
-        // dry gets the rest. Until then this passes the input through
-        (void)wet;
-        out[n] = clamp(dry, -1.0f, 1.0f);
+        // Output the mix, limited to -1 to 1.
+        float mix = delay->mix * delay->wet_gain;
+        out[n] = clamp((1.0f - mix) * dry + mix * wet, -1.0f, 1.0f);
     }
 }

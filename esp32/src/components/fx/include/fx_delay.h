@@ -54,7 +54,7 @@ void fx_delay_set_mix(fx_delay_t *delay, float mix);
 /**
   @param delay     The delay
   @param feedback  How loud each repeat is next to the one before it. Limited to
-                   0 to 0.95, because at 1 the repeats would never fade
+                   just below 1, because at 1 the repeats would never fade
  */
 void fx_delay_set_feedback(fx_delay_t *delay, float feedback);
 

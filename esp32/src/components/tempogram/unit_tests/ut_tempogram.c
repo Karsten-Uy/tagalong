@@ -195,20 +195,22 @@ static void test_both_are_used(void)
 }
 
 /*
-  Overview:        After a reset, the next section is measured on its own.
-  In scope:        Clearing the old novelty, and keeping the timing
+  Overview:        After a reset, the next section is measured on its own, and not too early.
+  In scope:        Emptying the window, and waiting until it is full again
   Out of scope:    When to call it (the tracker's state), and resetting the hold
                    (ut_tempogram_peak)
-  Stimulus:        20 s at 100 bpm, a reset, then 5 s at 131. Then the same with 3 s at
-                   131 and no reset
-  Pass conditions: 131 with the reset, and 13 or 14 measurements in those 5 s. 100 without
+  Stimulus:        20 s at 100 bpm, a reset, then 7.9 s and another 3 s at 131. Then the same
+                   with 3 s at 131 and no reset
+  Pass conditions: With the reset, nothing for 7.9 s. Then 131, with 7 to 9 measurements in
+                   3 s. 100 without
 */
 static void test_reset(void)
 {
     play(pulses, 100.0, 20.0f);
     tempogram_reset(tempogram);
-    int count = play(pulses, 131.0, 5.0f);
-    TEST_ASSERT_TRUE(count == 13 || count == 14);
+    TEST_ASSERT_EQUAL(0, play(pulses, 131.0, 7.9f));
+    int count = play(pulses, 131.0, 3.0f);
+    TEST_ASSERT_TRUE(count >= 7 && count <= 9);
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 131.0f, meas.bpm);
 
     tearDown();

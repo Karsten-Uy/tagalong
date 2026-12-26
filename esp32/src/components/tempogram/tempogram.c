@@ -170,7 +170,7 @@ void tempogram_reset(tempogram_t *tempogram)
 {
     tempogram_peak_reset(&tempogram->peak);
 
-    // Clear the values but keep novelty_count, or there would be no measurements until
-    // the window fills up again, which takes 8 s
-    memset(tempogram->novelty, 0, sizeof(tempogram->novelty));
+    // Empty the window, so that it has to fill up again before the next measurement. Clearing
+    // only the values would measure a few beats, and those can give a wrong tempo
+    tempogram->novelty_count = 0;
 }

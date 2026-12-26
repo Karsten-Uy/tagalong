@@ -51,8 +51,9 @@ bool tempogram_process(tempogram_t *tempogram, float novelty, tempogram_measurem
 
 /**
   Forget what was played, so that the next section does not inherit the tempo of
-  the last one. Call on every update while nobody is playing. Measurements keep
-  coming at the same frames as before.
+  the last one. Call on every update while nobody is playing. There are no
+  measurements until the 8 s window is full again, because fewer beats can give a
+  wrong tempo.
 
   @param tempogram  The tempogram
  */

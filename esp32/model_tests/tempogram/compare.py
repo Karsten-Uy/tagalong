@@ -20,11 +20,6 @@ SECONDS = 40        # of each recording, at most; the notebook side is slow
 PHASE_LIMIT = 1e-3  # cycles; the notebook uses double and the C uses float
 BPM_LIMIT = 1e-2
 
-# In WARMUP the window holds only a few beats, so the Fourier peak is wide and almost flat
-# at the top, and rounding can move it to the next bin. The tracker does not use the phase
-# then, and only needs the tempos to agree within 2%
-WARMUP_BPM_LIMIT = 0.5
-
 CLIP_FOLDER = NOTEBOOK.parents[1] / "data" / "wav"
 MADE_UP = "made-up song"
 CLIPS = ["72_bpm_mixed_song.wav", "93_pause_120_ag.wav", "121_bpm_rushing_ag.wav"]
@@ -120,23 +115,21 @@ def compare(name, model, c, states, resets, frame_sec):
     if len(model) != len(c):
         return False, f"{name}: FAIL  {len(model)} measurements in the notebook, {len(c)} in C"
 
+    if len(model) == 0:
+        return False, f"{name}: FAIL  no measurements, so nothing was compared"
+
     phase_off = np.abs((c[:, PHASE] - model[:, PHASE] + 0.5) % 1 - 0.5)
     bpm_off = np.abs(c[:, BPM] - model[:, BPM])
-    silent, warmup = states == "SILENT", states == "WARMUP"
-    strict = ~silent & ~warmup  # nothing uses a measurement while SILENT
     wrong = {
         "frame": c[:, FRAME] != model[:, FRAME],
         "centre age": c[:, AGE] != model[:, AGE],
-        "phase": strict & ~(phase_off <= PHASE_LIMIT),
-        "bpm": ~silent & ~(bpm_off <= np.where(warmup, WARMUP_BPM_LIMIT, BPM_LIMIT)),
+        "phase": ~(phase_off <= PHASE_LIMIT),
+        "bpm": ~(bpm_off <= BPM_LIMIT),
     }
     differs = np.any(list(wrong.values()), axis=0)
-    if not strict.any():
-        return False, f"{name}: FAIL  never PLAYING, so nothing was compared"
     if not differs.any():
-        return True, (f"{name}: PASS  {len(model)} measurements, {strict.sum()} of them strict, "
-                      f"{resets.sum()} resets, phase within {phase_off[strict].max():.1e} cycles, "
-                      f"tempo within {bpm_off[strict].max():.1e} bpm")
+        return True, (f"{name}: PASS  {len(model)} measurements, {resets.sum()} resets, "
+                      f"phase within {phase_off.max():.1e} cycles, tempo within {bpm_off.max():.1e} bpm")
 
     first = int(np.argmax(differs))
     lines = [f"{name}: FAIL  {int(differs.sum())} measurements differ. The first is at frame "

@@ -133,14 +133,11 @@ def compare(name, model, c, frame_sec):
         print(f"{name}: FAIL  {len(model)} frames in the notebook, {len(c)} in C")
         return False
 
-    # The C stops the beat as soon as the state is SILENT; the notebook only at the
-    # next measurement. That is on purpose, so SILENT frames only compare the state.
-    awake = model[:, STATE] != STATES.index("SILENT")
-    phase_off = np.abs((c[:, PHASE] - model[:, PHASE] + 0.5) % 1 - 0.5) * awake
-    bpm_off = np.abs(c[:, BPM] - model[:, BPM]) * awake
+    phase_off = np.abs((c[:, PHASE] - model[:, PHASE] + 0.5) % 1 - 0.5)
+    bpm_off = np.abs(c[:, BPM] - model[:, BPM])
     wrong = {"state": c[:, STATE] != model[:, STATE]}
     for label, column in (("active", ACTIVE), ("beat", BEAT), ("lock", LOCKED)):
-        wrong[label] = (c[:, column] != model[:, column]) & awake
+        wrong[label] = c[:, column] != model[:, column]
     wrong["phase"] = ~(phase_off <= PHASE_LIMIT)
     wrong["bpm"] = ~(bpm_off <= BPM_LIMIT)
 

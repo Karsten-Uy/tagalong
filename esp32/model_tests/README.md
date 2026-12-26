@@ -48,17 +48,12 @@ usually a result of it.
 - `PEAK_OCTAVE_RATIOS`, `REFINE_MAX_CLIMB`, `REFINE_MAX_DELTA` and
   `COMBINE_MIN_MAX`. The notebook has these numbers in its code, so check them
   by hand if you change them.
-- The first 4 s of playing (WARMUP) only have to match within 0.5 bpm, and SILENT
-  only has to match in timing. With just a few beats in the window, rounding can
-  move the peak by a bin. The tracker does not use the phase in either.
 
 **Not covered by `tracker`:**
 - `GATE_RATIOS`. The notebook has these numbers in its code, so check them by
   hand if you change them.
 - Measurements that arrive late. The notebook never has them, so
   `ut_tracker.c` tests them instead.
-- The beat while SILENT. The C stops it at once, and the notebook at the next
-  measurement.
 
 ## Adding a test
 

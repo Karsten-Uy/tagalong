@@ -5,35 +5,51 @@
 #include "freertos/task.h"
 #include "tasks.h"
 
-// TODO: delete this line once task_audio_start uses audio_task
-#pragma GCC diagnostic ignored "-Wunused-function"
+// Audio block, only used in this file
+static float block[AUDIO_BLOCK_SAMPLES];
 
 /**
   Plays the audio, and passes a copy of each block to the novelty task.
-
-  Hard deadline: one block (2.9 ms). No logging, no memory allocation and no waiting
-  in here, other than for the output.
 
   @param arg  The task_links_t
  */
 static void audio_task(void *arg)
 {
-    // TODO: forever:
-    //   1. get a block from audio_source_read
-    //   2. send it to links->blocks without waiting. If there is no room for a whole block,
-    //      send nothing and add 1 to dropped_blocks
-    //   3. play it with driver_audio_write, which waits for room and so sets the pace. If it
-    //      fails, add 1 to failed_writes and vTaskDelay(1), as an error can return at once
-    //
-    // Make the block static, so that it is not on the task's stack
-    (void)arg;
-    vTaskDelete(NULL); // a task must never return. Delete this line once the loop is there
+    task_links_t *links = arg;
+
+    while (1) {
+        // Get the next block of audio
+        audio_source_read(block, AUDIO_BLOCK_SAMPLES);
+
+        // Only send whole blocks, or every later one would be cut in the wrong place
+        if (xStreamBufferSpacesAvailable(links->blocks) >= sizeof(block)) {
+            xStreamBufferSend(links->blocks, block, sizeof(block), 0);
+        } else {
+            atomic_fetch_add(&links->dropped_blocks, 1);
+        }
+
+        // Waits for room in the output, which sets the pace of this loop
+        if (driver_audio_write(block, AUDIO_BLOCK_SAMPLES) != ESP_OK) {
+            atomic_fetch_add(&links->failed_writes, 1);
+
+            // The write is what makes this loop sleep. If it fails, it may return at once, and
+            // the loop would then use up this whole core. A dropped block needs no delay, because
+            // the write still comes after it, and a delay there could cause a gap in the sound
+            vTaskDelay(1);
+        }
+    }
 }
 
 esp_err_t task_audio_start(task_links_t *links)
 {
-    // TODO: xTaskCreatePinnedToCore, with the AUDIO_TASK_ settings and links as the argument.
-    // It returns pdPASS if it worked
-    (void)links;
-    return ESP_FAIL;
+    // Create the task
+    BaseType_t ok = xTaskCreatePinnedToCore(
+        audio_task,
+        "audio",
+        AUDIO_TASK_STACK_BYTES,
+        links,
+        AUDIO_TASK_PRIORITY,
+        NULL,
+        AUDIO_TASK_CORE);
+    return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

@@ -1,18 +1,9 @@
 #pragma once
-#include <math.h>
 #include "fx_note.h"
 
 /*
   The effects' parameters, tuned in model/fx.ipynb. Private to the fx component.
 */
-
-/**
-  @return value, limited to the range low to high
- */
-static inline float clamp(float value, float low, float high)
-{
-    return fminf(fmaxf(value, low), high);
-}
 
 // Length of each note in beats
 static const float FX_NOTE_BEATS[FX_NOTE_COUNT] = {

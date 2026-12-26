@@ -32,10 +32,8 @@ struct fx_tremolo {
  */
 static void fx_tremolo_move(fx_tremolo_t *tremolo, float beats)
 {
-    // TODO: add beats to beat_pos, then wrap. dsp_wrap_phase wraps to 0 to 1, so divide by
-    // TREMOLO_WRAP_BEATS before it and multiply after it
-    (void)tremolo;
-    (void)beats;
+    float cycles = (tremolo->beat_pos + beats) / TREMOLO_WRAP_BEATS;
+    tremolo->beat_pos = dsp_wrap_phase(cycles) * TREMOLO_WRAP_BEATS;
 }
 
 /**
@@ -48,17 +46,13 @@ static void fx_tremolo_move(fx_tremolo_t *tremolo, float beats)
  */
 static float fx_tremolo_wanted_gain(const fx_tremolo_t *tremolo, float beat_pos)
 {
-    // TODO: return 1 when turned off
+    if (!tremolo->enabled) return 1;
 
-    // TODO: how far through the pulse this is, 0 to 1: beat_pos divided by the note's length
-    // in beats, then dsp_wrap_phase
-
-    // TODO: turn that into a dip: 0 on the pulse, 1 halfway. 0.5 * (1 - cosf(TWO_PI * phase))
-
-    // TODO: return 1 - depth * dip
-    (void)tremolo;
-    (void)beat_pos;
-    return 1.0f;
+    // Determine where in the LFO the current phase is and determine what gain multiplier 
+    // that is
+    float lfo_phase = dsp_wrap_phase(beat_pos / FX_NOTE_BEATS[tremolo->note]);
+    float dip       = 0.5f * (1.0f - cosf(TWO_PI*lfo_phase));
+    return 1.0f - tremolo->depth*dip;
 }
 
 // ---- Public functions -------------------------------------------------------
@@ -74,73 +68,61 @@ fx_tremolo_t *fx_tremolo_create(const fx_tremolo_config_t *config)
     // Prepare the struct
     tremolo->sample_rate_hz    = (float)config->sample_rate_hz;
     tremolo->smooth            = -expm1f(-1.0f / (TREMOLO_SMOOTH_SEC * tremolo->sample_rate_hz));
+    fx_tremolo_set_bpm(tremolo,TREMOLO_DEFAULT_BPM);
+    fx_tremolo_set_note(tremolo,TREMOLO_DEFAULT_NOTE);
+    fx_tremolo_set_depth(tremolo,TREMOLO_DEFAULT_DEPTH);
+    fx_tremolo_set_enabled(tremolo, true);
+    fx_tremolo_reset(tremolo);
 
-    // TODO: same steps as fx_delay_create, but with no buffer: check, calloc, fixed values
-    // (smooth uses TREMOLO_SMOOTH_SEC), TREMOLO_DEFAULT_ settings, turned on, then reset
-    (void)config;
-    return NULL;
+    return tremolo;
 }
 
 void fx_tremolo_reset(fx_tremolo_t *tremolo)
 {
-    // TODO: back to a beat, at full volume
-    (void)tremolo;
+    tremolo->beat_pos = 0.0f;
+    tremolo->gain     = 1.0f;
 }
 
 void fx_tremolo_set_bpm(fx_tremolo_t *tremolo, float bpm)
 {
-    // TODO: same check as the delay
-    (void)tremolo;
-    (void)bpm;
+    if (bpm <= 0.0f) return;
+    tremolo->bpm = bpm;
 }
 
 void fx_tremolo_set_phase(fx_tremolo_t *tremolo, float phase)
 {
-    // TODO: how far off the beat is, going the shortest way round, -0.5 to 0.5:
-    //   dsp_wrap_phase(phase - beat_pos + 0.5) - 0.5
-    // Without the two 0.5s, being 0.1 ahead would move it 0.9 forward instead of 0.1 back
-
-    // TODO: move by that much, instead of 0
-    (void)phase;
-    fx_tremolo_move(tremolo, 0.0f);
+    float err = dsp_wrap_phase(phase - tremolo->beat_pos + 0.5f) - 0.5f;
+    fx_tremolo_move(tremolo, err);
 }
 
 void fx_tremolo_set_note(fx_tremolo_t *tremolo, fx_note_t note)
 {
-    // TODO: same check as the delay
-    (void)tremolo;
-    (void)note;
+    if (note < 0 || note >= FX_NOTE_COUNT) return;
+    tremolo->note = note;
 }
 
 void fx_tremolo_set_depth(fx_tremolo_t *tremolo, float depth)
 {
-    // TODO: limit to 0 to 1
-    (void)tremolo;
-    (void)depth;
+    tremolo->depth = dsp_clamp(depth, 0.0f, 1.0f);
 }
 
 void fx_tremolo_set_enabled(fx_tremolo_t *tremolo, bool enabled)
 {
-    // TODO
-    (void)tremolo;
-    (void)enabled;
+    tremolo->enabled = enabled;
 }
 
 void fx_tremolo_process(fx_tremolo_t *tremolo, const float *in, float *out, int num_samples)
 {
-    // TODO: beats per sample: beats per second (bpm / 60), divided by the sample rate
-    float step = 0.0f;
+    // Determine current beats per sample
+    float step = tremolo->bpm / 60.0f / tremolo->sample_rate_hz;
 
     for (int n = 0; n < num_samples; n++) {
-        // Worked out from the start of the block. Adding step to beat_pos on every sample
-        // would round every time, because step is so small, and slowly drift off the beat
         float wanted = fx_tremolo_wanted_gain(tremolo, tremolo->beat_pos + (float)n * step);
 
-        // TODO: move gain towards wanted by a share of what is left, like the delay's mix
+        // Move gain towards wanted by a share of what is left
+        tremolo->gain += tremolo->smooth * (wanted - tremolo->gain);
 
-        // TODO: output the input times gain, instead of only the input
-        (void)wanted;
-        out[n] = in[n];
+        out[n] = in[n] * tremolo->gain;
     }
 
     // Move on to the start of the next block

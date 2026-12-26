@@ -54,7 +54,7 @@ void tracker_nco_adjust_phase(tracker_nco_t *nco, float delta_cycles)
 void tracker_nco_adjust_bpm(tracker_nco_t *nco, float delta_bpm)
 {
     if (!tracker_nco_is_running(nco)) return;
-    nco->bpm = fminf(fmaxf(nco->bpm + delta_bpm, nco->tempo_min_bpm), nco->tempo_max_bpm);
+    nco->bpm = dsp_clamp(nco->bpm + delta_bpm, nco->tempo_min_bpm, nco->tempo_max_bpm);
 }
 
 bool tracker_nco_is_running(const tracker_nco_t *nco)

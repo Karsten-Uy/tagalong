@@ -1,4 +1,4 @@
-"""Loads classes and settings from model/tempogram.ipynb, without running the whole notebook."""
+"""Loads classes and settings from a notebook in model/, without running all of it."""
 
 import ast
 import json
@@ -26,9 +26,11 @@ def _get_window(name, length):
 
 
 class Notebook:
-    def __init__(self, classes):
+    def __init__(self, classes, path=NOTEBOOK):
         """classes: names of the notebook classes to load, along with every parameter."""
-        cells = json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]
+        self._path = path
+        wanted = set(classes)
+        cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
         sources = ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
         self._cells = []
         for source in sources:
@@ -39,24 +41,26 @@ class Notebook:
         self.names = dict(np=np, math=math, Enum=Enum, dataclass=dataclass,
                           signal=SimpleNamespace(get_window=_get_window))
 
-        # The parameters: the plain assignments of the cell that sets Fs
+        # The parameters: the plain assignments of the cell that sets Fs, and any wanted
+        # class in between, as the ones after it can use it
         params = next(cell for cell in self._cells if self._find_assign(cell, "Fs"))
         for node in params:
             if isinstance(node, ast.Assign) and not _names(node) & AUDIO_NAMES:
                 self._run(node)
+            elif isinstance(node, ast.ClassDef) and node.name in wanted:
+                self._run(node)
 
-        # The runner: the cell that puts the whole pipeline together
-        self._runner = next(cell for cell in self._cells if self._find_calls(cell, "tracker", "trackerPll"))
+        # The runner: the cell that puts the whole pipeline together. fx.ipynb has none
+        self._runner = next((cell for cell in self._cells if self._find_calls(cell, "tracker", "trackerPll")), [])
 
         # The classes, without the test code around them
-        wanted = set(classes)
         for cell in self._cells:
             for node in cell:
-                if isinstance(node, ast.ClassDef) and node.name in wanted:
+                if isinstance(node, ast.ClassDef) and node.name in wanted and node.name not in self.names:
                     self._run(node)
         missing = wanted - self.names.keys()
         if missing:
-            raise LookupError(f"not in {NOTEBOOK.name}: {sorted(missing)}")
+            raise LookupError(f"not in {path.name}: {sorted(missing)}")
 
     def __getitem__(self, name):
         """A parameter or class, by its name in the notebook."""
@@ -68,11 +72,11 @@ class Notebook:
         if len(found) != 1:
             raise LookupError(f"expected one '{variable} = {class_name}(...)', found {len(found)}")
         # The runner calls the sample rate sr. It is loaded with sr=Fs
-        return eval(compile(ast.Expression(found[0].value), NOTEBOOK.name, "eval"),
+        return eval(compile(ast.Expression(found[0].value), self._path.name, "eval"),
                     {**self.names, "sr": self.names["Fs"]})
 
     def _run(self, node):
-        exec(compile(ast.Module([node], []), NOTEBOOK.name, "exec"), self.names)
+        exec(compile(ast.Module([node], []), self._path.name, "exec"), self.names)
 
     @staticmethod
     def _find_assign(cell, name):

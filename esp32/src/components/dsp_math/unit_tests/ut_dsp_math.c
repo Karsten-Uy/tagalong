@@ -15,6 +15,22 @@ void setUp(void) {}
 void tearDown(void) {}
 
 /*
+  Overview:        A value is limited to a range, and left alone inside it.
+  In scope:        Below, above, inside and exactly on both ends
+  Out of scope:    A low end above the high end, which makes no sense
+  Stimulus:        Values around the range -1 to 3
+  Pass conditions: The nearest value in the range, exactly
+*/
+static void test_clamp(void)
+{
+    const float values[]   = {-5.0f, -1.0f, 0.25f, 3.0f, 9.0f};
+    const float expected[] = {-1.0f, -1.0f, 0.25f, 3.0f, 3.0f};
+    for (int i = 0; i < 5; i++) {
+        TEST_ASSERT_TRUE(dsp_clamp(values[i], -1.0f, 3.0f) == expected[i]);
+    }
+}
+
+/*
   Overview:        The Hann window has the right shape.
   In scope:        Its start, quarter points and middle, and dividing by the length
   Out of scope:    Its effect on a spectrum (ut_novelty.c)
@@ -59,6 +75,7 @@ static void test_wrap_phase_never_one(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_clamp);
     RUN_TEST(test_hann_shape);
     RUN_TEST(test_wrap_phase);
     RUN_TEST(test_wrap_phase_never_one);

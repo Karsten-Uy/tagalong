@@ -1,4 +1,5 @@
 #include "fx_delay.h"
+#include "dsp_math.h"
 #include "fx_priv.h"
 #include <math.h>
 #include <stdlib.h>
@@ -43,7 +44,7 @@ struct fx_delay {
 static void fx_delay_update_target(fx_delay_t *delay)
 {
     float samples = FX_NOTE_BEATS[delay->note] * 60.0f / delay->bpm * delay->sample_rate_hz;
-    delay->target_delay_samples = clamp(samples, 1.0f, delay->max_delay_samples);
+    delay->target_delay_samples = dsp_clamp(samples, 1.0f, delay->max_delay_samples);
 }
 
 /**
@@ -54,7 +55,7 @@ static void fx_delay_update_target(fx_delay_t *delay)
 static void fx_delay_smooth(fx_delay_t *delay)
 {
     // Move each value one small step towards its target
-    delay->delay_samples += clamp(delay->target_delay_samples - delay->delay_samples, -DELAY_MAX_STEP, DELAY_MAX_STEP);
+    delay->delay_samples += dsp_clamp(delay->target_delay_samples - delay->delay_samples, -DELAY_MAX_STEP, DELAY_MAX_STEP);
     delay->mix           += delay->smooth * (delay->target_mix - delay->mix);
     delay->feedback      += delay->smooth * (delay->target_feedback - delay->feedback);
     delay->wet_gain      += delay->smooth * (delay->target_wet_gain - delay->wet_gain);
@@ -165,12 +166,12 @@ void fx_delay_set_note(fx_delay_t *delay, fx_note_t note)
 
 void fx_delay_set_mix(fx_delay_t *delay, float mix)
 {
-    delay->target_mix = clamp(mix, 0.0f, 1.0f);
+    delay->target_mix = dsp_clamp(mix, 0.0f, 1.0f);
 }
 
 void fx_delay_set_feedback(fx_delay_t *delay, float feedback)
 {
-    delay->target_feedback = clamp(feedback, 0.0f, DELAY_MAX_FEEDBACK);
+    delay->target_feedback = dsp_clamp(feedback, 0.0f, DELAY_MAX_FEEDBACK);
 }
 
 void fx_delay_set_enabled(fx_delay_t *delay, bool enabled)
@@ -192,10 +193,10 @@ void fx_delay_process(fx_delay_t *delay, const float *in, float *out, int num_sa
         float wet = fx_delay_read(delay);
 
         // Write mixed value to ring buffer
-        fx_delay_write(delay, clamp(dry + delay->feedback * wet, -1.0f, 1.0f));
+        fx_delay_write(delay, dsp_clamp(dry + delay->feedback * wet, -1.0f, 1.0f));
 
         // Output the mix, limited to -1 to 1.
         float mix = delay->mix * delay->wet_gain;
-        out[n] = clamp((1.0f - mix) * dry + mix * wet, -1.0f, 1.0f);
+        out[n] = dsp_clamp((1.0f - mix) * dry + mix * wet, -1.0f, 1.0f);
     }
 }

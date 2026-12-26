@@ -9,6 +9,14 @@
 #define TWO_PI 6.28318531f
 
 /**
+  @return value, limited to the range low to high
+ */
+static inline float dsp_clamp(float value, float low, float high)
+{
+    return fminf(fmaxf(value, low), high);
+}
+
+/**
   Fill in a Hann window: 0 at the start, 1 in the middle. Slow, so call it during
   setup. Divides by length, not length - 1, to match the model.
 

@@ -6,6 +6,7 @@ real logic should be here
 */
 
 #include "app_config.h"
+#include "audio_source.h"
 #include "driver_audio.h"
 #include "esp_err.h"
 #include "esp_log.h"
@@ -35,6 +36,7 @@ void app_main(void) {
         .pin_dout       = AUDIO_PIN_DOUT,
     };
     ESP_ERROR_CHECK(driver_audio_init(&driver_audio_cfg));
+    ESP_ERROR_CHECK(audio_source_init());
 
     // ---------------------------------------------
     // Create tasks and verify that they are created fine

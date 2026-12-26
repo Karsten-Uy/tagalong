@@ -1,0 +1,7 @@
+# How the 16 MB of flash is divided. The first three are the ESP-IDF defaults.
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     ,        0x6000,
+phy_init, data, phy,     ,        0x1000,
+factory,  app,  factory, ,        1M,
+# A recording to play instead of live input: "make clip". 6 MB is 71 s
+clip,     data, 0x40,    ,        6M,

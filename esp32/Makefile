@@ -11,6 +11,7 @@ IDF_SOURCE  ?= C:/esp/$(IDF_VERSION)/esp-idf
 UT_CC       ?= gcc
 PYTHON      ?= python
 PROJECT     := src
+CLIP        ?= ../data/wav/93_pause_120_ag.wav
 
 # Every folder in integration_tests/ that is an ESP-IDF project
 TESTS := $(patsubst %/CMakeLists.txt,%,$(wildcard integration_tests/*/CMakeLists.txt))
@@ -36,6 +37,7 @@ SHELL       := powershell.exe
 # idf.py refuses to run if it sees Git Bash's MSYSTEM variable, so clear it.
 ACTIVATE := $$env:MSYSTEM = $$null; . '$(IDF_TOOLS)/Microsoft.$(IDF_VERSION).PowerShell_profile.ps1' *> $$null
 IDF       = @$(ACTIVATE); idf.py -C $(PROJECT) $(1); exit $$LASTEXITCODE
+PARTTOOL  = '$(IDF_SOURCE)/components/partition_table/parttool.py' --port $(PORT) --baud $(BAUD)
 
 # Unit tests run on this computer. Each is built with Unity (it comes with
 # ESP-IDF) and every .c file of the component it belongs to. dsp_math has only a
@@ -61,6 +63,8 @@ make build       Compile
 make flash       Compile and copy to the board
 make monitor     Show what the board prints (Ctrl+] to exit)
 make run         flash + monitor
+make clip        Copy a recording to the board, to play instead of live input
+                 (CLIP=$(CLIP))
 make size        Show flash and RAM use
 make menuconfig  Browse the ESP-IDF settings
 make reconfig    Apply changes made to sdkconfig.defaults
@@ -80,7 +84,7 @@ endef
 
 # ---- Commands ---------------------------------------------------------------
 .DEFAULT_GOAL := help
-.PHONY: help build flash monitor run size menuconfig reconfig clean ports $(TESTS) $(TESTS:%=%/) \
+.PHONY: help build flash monitor run clip size menuconfig reconfig clean ports $(TESTS) $(TESTS:%=%/) \
         unit_tests $(UNIT_TESTS) $(UT_DIRS) $(UT_DIRS:%=%/) \
         $(UT_FILES) model_tests $(MODEL_TESTS) $(MODEL_TESTS:%=%/) FORCE
 
@@ -98,6 +102,12 @@ monitor:
 
 run:
 	$(call IDF,flash monitor)
+
+# Convert a recording and write it to the clip partition. It stays there when the firmware
+# changes, so this is only needed once per recording, after a first "make flash".
+clip:
+	@$(PYTHON) tools/make_clip.py '$(CLIP)' build/clip.bin; exit $$LASTEXITCODE
+	@$(ACTIVATE); python $(PARTTOOL) write_partition --partition-name=clip --input=build/clip.bin; exit $$LASTEXITCODE
 
 # Run any integration test by its folder; a trailing slash is fine too.
 $(TESTS) $(TESTS:%=%/): PROJECT = $(@:/=)

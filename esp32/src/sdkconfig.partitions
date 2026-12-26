@@ -1,0 +1,4 @@
+# Settings for the firmware only. The integration tests share sdkconfig.defaults, but they
+# have no partitions.csv
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

@@ -18,7 +18,7 @@ folder here is its own small ESP-IDF project.
 | Folder | Checks | Needs |
 |---|---|---|
 | `sine_test` | Clean audio from the firmware to the DAC output | DAC and speaker |
-| `timing_test` | The novelty, tempogram and tracker keep up with the music | Only the board |
+| `timing_test` | The effects, novelty, tempogram, tracker and MIDI clock are fast enough | Only the board |
 
 ## Running a test
 

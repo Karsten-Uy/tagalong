@@ -36,6 +36,18 @@
 #define AUDIO_TASK_PRIORITY     20
 #define AUDIO_TASK_STACK_BYTES  4096
 
+// The audio has a core to itself, so these two share the other one
+#define NOVELTY_TASK_CORE           0
+#define NOVELTY_TASK_PRIORITY       10   // above the tempogram, which takes 15 ms at a time
+#define NOVELTY_TASK_STACK_BYTES    4096
+#define TEMPOGRAM_TASK_CORE         0
+#define TEMPOGRAM_TASK_PRIORITY     5
+#define TEMPOGRAM_TASK_STACK_BYTES  4096
+
+// How much can wait between two tasks before some is dropped
+#define LINK_BLOCKS             8    // audio to novelty: 23 ms
+#define LINK_FRAMES             64   // novelty to tempogram: 372 ms
+
 // ---- Asserts ----------------------------------------------------------------
 _Static_assert(STFT_HOP_SAMPLES % AUDIO_BLOCK_SAMPLES == 0,
                "the STFT hop must be a whole number of audio blocks");

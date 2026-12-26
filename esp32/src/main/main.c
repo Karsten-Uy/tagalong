@@ -5,34 +5,15 @@ real logic should be here
 
 */
 
-#include <stdio.h>
 #include "app_config.h"
 #include "driver_audio.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
+#include "esp_err.h"
+#include "tasks.h"
 
-static TaskHandle_t worker_handle;
-
-static void worker_task(void *arg)
-{
-    while (1) 
-    {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);  // sleep until notified
-        printf("worker on core %d\n", (int)xPortGetCoreID());
-    }
-}
-
-static void timer_task(void *arg) {
-    while (1) {
-        vTaskDelay(pdMS_TO_TICKS(500));           // sleep 500 ms
-        xTaskNotifyGive(worker_handle);           // wake the worker
-    }
-}
+// Static, because the tasks use it for as long as they run
+static task_links_t links;
 
 void app_main(void) {                             // ESP-IDF starts here
-    //                      function     name      stack arg   prio handle          core
-    xTaskCreatePinnedToCore(worker_task, "worker", 4096, NULL, 5,   &worker_handle, 0);
-    xTaskCreatePinnedToCore(timer_task,  "timer",  4096, NULL, 10,  NULL,           0);
 
     // ---------------------------------------------
     // General Initialization
@@ -47,4 +28,13 @@ void app_main(void) {                             // ESP-IDF starts here
         .pin_dout       = AUDIO_PIN_DOUT,
     };
     ESP_ERROR_CHECK(driver_audio_init(&driver_audio_cfg));
+
+    // ---------------------------------------------
+    // Tasks
+    // TODO: tasks_create_links, then start the tempogram, the novelty and the audio, in that
+    // order. Put each in ESP_ERROR_CHECK, which restarts the board if one fails
+    (void)links;
+
+    // TODO: once a second, log the newest tempo (xQueuePeek on links.tempo) and the three
+    // counts. Logging is slow, so it belongs here, at the lowest priority, not in a task
 }

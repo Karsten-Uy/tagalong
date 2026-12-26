@@ -1,7 +1,8 @@
 # Environment Description
 
-Integration tests run on the real board and check the firmware's drivers
-together with the hardware. Each folder here is its own small ESP-IDF project.
+Integration tests run on the real board. They check the firmware's drivers
+together with the hardware, and that the signal processing is fast enough. Each
+folder here is its own small ESP-IDF project.
 
 | Part | Used here |
 |---|---|
@@ -11,6 +12,13 @@ together with the hardware. Each folder here is its own small ESP-IDF project.
 | Software | ESP-IDF v6.1.1 |
 | Code under test | The components in `src/components` |
 | Settings | Pins and audio settings from `src/main/app_config.h`, board settings from `src/sdkconfig.defaults` |
+
+## Tests
+
+| Folder | Checks | Needs |
+|---|---|---|
+| `sine_test` | Clean audio from the firmware to the DAC output | DAC and speaker |
+| `timing_test` | The novelty, tempogram and tracker keep up with the music | Only the board |
 
 ## Running a test
 

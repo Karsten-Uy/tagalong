@@ -1,3 +1,6 @@
-idf_component_register(SRCS "main.c" INCLUDE_DIRS ".")
+# esp_psram is not called directly, but without it the external memory is silently off
+idf_component_register(SRCS "main.c"
+                       INCLUDE_DIRS "."
+                       PRIV_REQUIRES driver_audio novelty tempogram tracker esp_psram)
 target_compile_options(${COMPONENT_LIB} PRIVATE
     -Wall -Wextra -Wdouble-promotion -Wshadow)

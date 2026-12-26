@@ -15,6 +15,10 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 | Energy is summed fresh for each update, not kept as a running sum | Adding and subtracting `float`s leaves a small error that builds up. After loud playing it could hide the silence. 172 additions every 372 ms cost almost nothing |
 | Fixed-size arrays, and memory allocated only at setup | `malloc` can take an unpredictable time or fail partway through a song. `tracker_create` returns `NULL` if a setting needs more room than an array has |
 
+| Built with `-O2`, not ESP-IDF's default debug setting (`-Og`) | At `-Og`, novelty and tracker took up to 60% of a frame. The limit is 50%, to leave room for the other tasks. `-O2` alone brought it to 51% |
+| Settings are checked before allocating | A `create` that refuses its settings then has nothing to free |
+| Allocations up to 32 KB go to internal memory, not 16 KB (`sdkconfig.defaults`) | The novelty (25 KB) and tempogram (28 KB) were in the slower PSRAM. Moving them took the slowest frame from 51% to 32% of the time available. The total time stayed the same, so only some frames were slow: probably those after a tempogram update, which pushes the novelty's data out of the cache |
+
 ## Audio
 
 | Decision | Why |
@@ -26,6 +30,33 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 | Write timeout of 100 ms, not forever | Room normally frees up every 2.9 ms, so 100 ms means the output has stopped. An error is easier to find than a stuck task. Under 10 ms (one RTOS tick) would round down to no wait at all |
 | `driver_audio_write` returns errors without logging them | Logging is slow, and this runs in the audio task |
 | Samples are clipped, then scaled by 2147483520, not 2^31 | Full scale would overflow `int32_t`. 2147483520 is the largest `float` below 2^31 |
+
+## Novelty
+
+| Decision | Why |
+| --- | --- |
+| Our own FFT in plain C, not Espressif's esp-dsp | It also runs on a laptop, so the novelty can be tested and compared with the model. Its data layout is the one esp-dsp uses, so a faster version can replace it in one function |
+| The Hann window and the FFT's cos and sin are worked out once, at setup | They never change, and `cosf` is slow |
+| The hop must be a whole number of audio blocks | The window then fills exactly, with no part of a block left over. A `_Static_assert` in `app_config.h` checks it when compiling |
+
+## Tempogram
+
+| Decision | Why |
+| --- | --- |
+| It runs in its own task, below the novelty in priority | An update takes 15 ms, which is almost 3 frames. In the novelty task, those frames would be late |
+| Fourier and autocorrelation (ACF) together | They make opposite mistakes: Fourier also finds double the tempo, and the ACF also finds half. Each is scaled so that its highest value is 1, or the one with the bigger numbers would decide alone |
+| Only the model's "mean" way of combining them | It is the one the model was tuned with. Multiplying them would remove a tempo that only one of them finds |
+| The Fourier part turns each wave a little per frame, instead of calling `cosf` and `sinf` | That would be 222,000 calls of each per update. The rounding error this adds is far too small to matter (see `model_tests`) |
+| The window is moved along with `memmove`, not kept as a ring buffer | Both tempograms read the whole window many times, which is simplest and fastest when it is in order. Moving 1314 values once per update costs almost nothing |
+| Tempos near 100 bpm are favoured, by distance in octaves | Mistakes are usually double or half, so what matters is the ratio, not the difference in bpm |
+| A steady tempo is held unless a new one is 16 times better | One odd fill should not change the tempo. A real change still gets through, because the old tempo's peak disappears |
+| The exact tempo is read between bins | Bins are 1 bpm apart, but clicks at 93.5 bpm should give 93.5 |
+| The phase uses the tempo of the bin, not the exact one | It was measured against that bin's wave, so it has to be moved to the centre of the window at the same tempo |
+| Results describe the centre of the window, not now | The window fades out at both ends, so that is what it really measures. The tracker moves it forward to now |
+| A reset clears the novelty, but not how full the window is | Otherwise there would be no measurements for 8 s after every pause |
+| Rounding uses `lrintf`, not `lroundf` | Half of an odd tempo falls exactly between two bins. `lrintf` and Python's `round` both choose the even one |
+| In silence, scores are 0 instead of divided by the highest value | That value is 0, and 0 / 0 gives NaN |
+| It has its own measurement struct, with the same fields as the tracker's | Neither component then depends on the other. `main/` copies one to the other |
 
 ## Tracker
 
@@ -57,6 +88,18 @@ of a cycle behind.
 | Decision | Why |
 | --- | --- |
 | Only `driver_*` and `main/` use ESP-IDF or FreeRTOS headers | Everything else is plain C, so it can be tested on a laptop and compared with the model, without the board |
-| Device settings are in `main/app_config.h`; tuned parameters are in `tracker_priv.h` | Pins and rates depend on the hardware. The tuned values came from the model and should not change with the board. Components get device settings through a config struct, so they never depend on `main/` |
+| Device settings are in `main/app_config.h`; tuned parameters are in each component's `_priv.h` | Pins and rates depend on the hardware. The tuned values came from the model and should not change with the board. Components get device settings through a config struct, so they never depend on `main/` |
 | `tracker_t` is opaque, and internal headers end in `_priv.h` | Other components can only use the public functions, so the inside can change without breaking them |
-| No locks in the tracker | One task owns it and makes every call. Other tasks should get a copy of its output |
+| Maths used by several components is in `dsp_math`, a single header | One copy to test and fix. Something only moves there once a second component needs it |
+| Each project builds only what `main` needs (`MINIMAL_BUILD`) | It roughly halves a full build. The cost is that everything `main` uses has to be listed, including `esp_psram`, or the external memory is silently off |
+| No locks in the components | One task owns each and makes every call. Other tasks should get a copy of its output |
+
+## Testing
+
+| Decision | Why |
+| --- | --- |
+| Three kinds of test | Unit tests check each part, `model_tests` checks that the C matches the Python, and `integration_tests` checks what only the board can show |
+| The C and Python only have to match closely, not exactly | The model uses `double` and the firmware `float` |
+| The tempogram comparison allows more in the first 4 s of playing | With two beats in the window, the peak is almost flat, so rounding can move it by a bin. The tracker does not use the phase that early |
+| `timing_test` checks the longest time, not the average | One late frame is enough to miss a deadline |
+| Its limit is half of the time available | It runs without the audio task and the effects, which will need some of the rest |

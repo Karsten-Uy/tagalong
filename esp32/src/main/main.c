@@ -8,12 +8,19 @@ real logic should be here
 #include "app_config.h"
 #include "driver_audio.h"
 #include "esp_err.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "tasks.h"
+#include "tracker.h"
 
-// Static, because the tasks use it for as long as they run
+static const char *TAG = "main";
+
+// What the tasks pass to each other. Static, so it is not on app_main's stack: the tasks keep
+// a pointer to it, so it must exist for as long as they run, even if app_main returns
 static task_links_t links;
 
-void app_main(void) {                             // ESP-IDF starts here
+void app_main(void) {
 
     // ---------------------------------------------
     // General Initialization
@@ -30,11 +37,26 @@ void app_main(void) {                             // ESP-IDF starts here
     ESP_ERROR_CHECK(driver_audio_init(&driver_audio_cfg));
 
     // ---------------------------------------------
-    // Tasks
-    // TODO: tasks_create_links, then start the tempogram, the novelty and the audio, in that
-    // order. Put each in ESP_ERROR_CHECK, which restarts the board if one fails
-    (void)links;
+    // Create tasks and verify that they are created fine
+    ESP_ERROR_CHECK(tasks_create_links(&links));
+    ESP_ERROR_CHECK(task_tempogram_start(&links));
+    ESP_ERROR_CHECK(task_novelty_start(&links));
+    ESP_ERROR_CHECK(task_audio_start(&links));
 
-    // TODO: once a second, log the newest tempo (xQueuePeek on links.tempo) and the three
-    // counts. Logging is slow, so it belongs here, at the lowest priority, not in a task
+    // once a second log the current tempo
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        tracker_output_t tempo;
+        if (xQueuePeek(links.tempo, &tempo, 0) == pdTRUE) {
+            ESP_LOGI(TAG, "state %d, active %d, %.2f bpm", tempo.state, tempo.active, (double)tempo.bpm);
+        } else {
+            ESP_LOGW(TAG, "no tempo yet");
+        }
+
+        ESP_LOGI(TAG, "dropped blocks %u, dropped frames %u, failed writes %u",
+                atomic_load(&links.dropped_blocks),
+                atomic_load(&links.dropped_frames),
+                atomic_load(&links.failed_writes));
+    }
 }

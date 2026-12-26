@@ -29,6 +29,9 @@
 // ---- driver_controls --------------------------------------------------------
 
 // ---- driver_midi ------------------------------------------------------------
+#define MIDI_DEVICE_NAME        "autoMD"
+#define MIDI_USB_TASK_CORE      0    // away from the audio
+#define MIDI_USB_TASK_PRIORITY  15   // above the novelty and tempogram, or ticks wait for them
 
 // ---- Tasks (main/) ----------------------------------------------------------
 // A higher priority number wins. Stack sizes are in bytes.

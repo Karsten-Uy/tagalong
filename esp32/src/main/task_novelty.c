@@ -1,6 +1,8 @@
 #include "app_config.h"
+#include "driver_midi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "midi_clock.h"
 #include "novelty.h"
 #include "tasks.h"
 #include "tracker.h"
@@ -8,7 +10,22 @@
 // Only this task uses these
 static novelty_t *novelty;
 static tracker_t *tracker;
+static midi_clock_t *midi_clock;
 static float block[AUDIO_BLOCK_SAMPLES];
+
+/**
+  Send what the MIDI clock wants to send for this frame.
+
+  @param midi  From midi_clock_tick
+ */
+static void send_midi(const midi_clock_output_t *midi)
+{
+    if (midi->stop)  driver_midi_send(DRIVER_MIDI_STOP, 0.0f);
+    if (midi->start) driver_midi_send(DRIVER_MIDI_START, 0.0f);
+    for (int i = 0; i < midi->tick_count; i++) {
+        driver_midi_send(DRIVER_MIDI_TICK, midi->delay_sec[i]);
+    }
+}
 
 /**
   Everything that happens once per frame: move the beat along, pass the frame on to
@@ -22,6 +39,19 @@ static void process_frame(task_links_t *links, float value)
     // Advance the beat by 1 frame
     tracker_output_t out;
     tracker_tick(tracker, value, &out);
+
+    // Make the MIDI clock beat
+    midi_clock_beat_t cur_beat = {
+        .active = out.active,
+        .beat   = out.beat,
+        .phase  = out.phase,
+        .bpm    = out.bpm,
+    };
+    midi_clock_output_t midi_clock_out;
+    midi_clock_tick(midi_clock, &cur_beat, &midi_clock_out);
+
+    // Send the MIDI message
+    send_midi(&midi_clock_out);
 
     // Send the new novelty frame to the tempogram task
     static uint32_t frames = 0;
@@ -37,7 +67,9 @@ static void process_frame(task_links_t *links, float value)
     // Correct the beat, if the tempogram has finished a new measurement
     tracker_measurement_t meas;
     if (xQueueReceive(links->measurements, &meas, 0) == pdTRUE) {
-        tracker_update(tracker, &meas, &out);
+        if (tracker_update(tracker, &meas, &out)) {
+            midi_clock_relock(midi_clock, out.phase);
+        }
     }
 
     // Share the newest beat with the other tasks
@@ -81,6 +113,13 @@ esp_err_t task_novelty_start(task_links_t *links)
     };
     novelty = novelty_create(&novelty_config);
     if (novelty == NULL) return ESP_ERR_INVALID_ARG;
+
+    // Create MIDI clock object
+    midi_clock_config_t midi_clock_config = {
+        .frame_sec     = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ,
+    };
+    midi_clock = midi_clock_create(&midi_clock_config);
+    if (midi_clock == NULL) return ESP_ERR_INVALID_ARG;
 
     // Create tracker object
     tracker_config_t tracker_config = {

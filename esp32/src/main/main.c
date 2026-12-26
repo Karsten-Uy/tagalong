@@ -8,6 +8,7 @@ real logic should be here
 #include "app_config.h"
 #include "audio_source.h"
 #include "driver_audio.h"
+#include "driver_midi.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -36,7 +37,16 @@ void app_main(void) {
         .pin_dout       = AUDIO_PIN_DOUT,
     };
     ESP_ERROR_CHECK(driver_audio_init(&driver_audio_cfg));
+
     ESP_ERROR_CHECK(audio_source_init());
+
+    driver_midi_config_t driver_midi_cfg = {
+        .device_name   = MIDI_DEVICE_NAME,
+        .task_core     = MIDI_USB_TASK_CORE,
+        .task_priority = MIDI_USB_TASK_PRIORITY,
+    };
+    ESP_ERROR_CHECK(driver_midi_init(&driver_midi_cfg));
+
 
     // ---------------------------------------------
     // Create tasks and verify that they are created fine

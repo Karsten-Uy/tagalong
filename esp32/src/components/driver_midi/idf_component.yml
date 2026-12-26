@@ -1,0 +1,3 @@
+# Downloaded by the first build into managed_components/, which is not in git
+dependencies:
+  espressif/esp_tinyusb: "^2.0.1"

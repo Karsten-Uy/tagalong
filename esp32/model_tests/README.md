@@ -17,6 +17,7 @@ From `esp32/`:
 
 ```
 make model_tests/fx
+make model_tests/midi_clock
 make model_tests/novelty
 make model_tests/tempogram
 make model_tests/tracker
@@ -30,6 +31,7 @@ parameter in either the notebook or the C.
 | Folder | Compares | Input |
 |---|---|---|
 | `fx` | Every tuned setting, then each output sample of the delay and the tremolo (within 0.001) | Made-up notes, with 5 sets of settings for the delay and 4 for the tremolo, most of them changing while it plays |
+| `midi_clock` | Starts and Stops (exactly), then the time of each tick (within 0.01 ms) | 4 made-up songs with phase corrections, re-locks and a pause |
 | `novelty` | Every tuned setting, then each novelty value (within 0.001; peaks are 20 to 200) | 5 s each of made-up notes and three recordings from `data/wav`. Recordings that are not there are skipped, as that folder is not in git |
 | `tempogram` | Every tuned setting, then each measurement: frame (exactly), phase (within 0.001 cycles), tempo (within 0.01 bpm) | A made-up song with a tempo change and a pause, and up to 40 s each of three recordings from `data/wav` |
 | `tracker` | Every tuned setting, then state, beats and locks (exactly), phase (within 0.001 cycles), tempo (within 0.01 bpm) | 4 made-up songs with drift, a tempo change, a pause and wrong measurements |

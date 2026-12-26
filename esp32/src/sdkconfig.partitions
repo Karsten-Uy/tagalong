@@ -2,3 +2,6 @@
 # have no partitions.csv
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Turns on the MIDI part of TinyUSB, for driver_midi
+CONFIG_TINYUSB_MIDI_COUNT=1

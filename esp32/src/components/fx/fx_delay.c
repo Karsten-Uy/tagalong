@@ -12,6 +12,8 @@ struct fx_delay {
     float sample_rate_hz;
     float max_delay_samples; // longest note at the slowest tempo
     float smooth;            // share of the way to the target that each sample moves
+    float cross_threshold;   // samples; a change in delay time this large crossfades
+    float cross_step;        // how much cross_gain rises per sample
 
     // Past audio, a ring buffer. Allocated on its own, because at 4 s it only fits
     // in the external memory, and the rest of this struct should stay in the fast one
@@ -32,6 +34,10 @@ struct fx_delay {
     float mix;
     float feedback;
     float wet_gain;
+
+    // Crossfade from delay_samples to next_delay_samples
+    float cross_gain;         // 0 = not running, otherwise the share of the new time
+    float next_delay_samples; // the time being faded to
 };
 
 // ---- Helpers ----------------------------------------------------------------
@@ -54,8 +60,30 @@ static void fx_delay_update_target(fx_delay_t *delay)
  */
 static void fx_delay_smooth(fx_delay_t *delay)
 {
-    // Move each value one small step towards its target
-    delay->delay_samples += dsp_clamp(delay->target_delay_samples - delay->delay_samples, -DELAY_MAX_STEP, DELAY_MAX_STEP);
+    float diff = delay->target_delay_samples - delay->delay_samples;
+
+    // No crossfade running: glide to a close time, start a crossfade to a far one
+    if (delay->cross_gain == 0.0f) {
+        if (fabsf(diff) < delay->cross_threshold) {
+            // Glide
+            delay->delay_samples += dsp_clamp(diff, -DELAY_MAX_STEP, DELAY_MAX_STEP);
+        } else {
+            // Crossfade
+            delay->next_delay_samples = delay->target_delay_samples;
+            delay->cross_gain = delay->cross_step;
+        }    
+    } else {
+        // Continue a crossfade
+        delay->cross_gain += delay->cross_step;
+
+        // Finish a crossfade
+        if (delay->cross_gain >= 1.0f) {
+            delay->delay_samples = delay->next_delay_samples;
+            delay->cross_gain    = 0.0f;
+        }
+    }
+    
+    // Move each value one small step towards its target    
     delay->mix           += delay->smooth * (delay->target_mix - delay->mix);
     delay->feedback      += delay->smooth * (delay->target_feedback - delay->feedback);
     delay->wet_gain      += delay->smooth * (delay->target_wet_gain - delay->wet_gain);
@@ -65,14 +93,15 @@ static void fx_delay_smooth(fx_delay_t *delay)
   Step 2: read the sound from delay_samples ago. That is rarely a whole number, so
   it blends the two samples on either side.
 
-  @param delay  The delay
+  @param delay          The delay
+  @param delay_samples  How far back to read, from 1 to max_delay_samples
   @return The delayed sample
  */
-static float fx_delay_read(const fx_delay_t *delay)
+static float fx_delay_read(const fx_delay_t *delay, float delay_samples)
 {
     // Isolate whole and fractional components
-    int whole   = (int) delay->delay_samples;
-    float frac  = delay->delay_samples - (float)whole;
+    int whole   = (int) delay_samples;
+    float frac  = delay_samples - (float)whole;
 
     // Find the whole number indices of 2 samples around the fractional value, wrapping
     // accordingly
@@ -111,6 +140,8 @@ fx_delay_t *fx_delay_create(const fx_delay_config_t *config)
     delay->sample_rate_hz    = (float)config->sample_rate_hz;
     delay->max_delay_samples = FX_NOTE_MAX_BEATS * 60.0f / config->tempo_min_bpm * delay->sample_rate_hz;
     delay->smooth            = -expm1f(-1.0f / (DELAY_SMOOTH_SEC * delay->sample_rate_hz)); // 1 - exp(...)
+    delay->cross_threshold   = DELAY_CROSSFADE_THRESHOLD_SEC * delay->sample_rate_hz;
+    delay->cross_step        = 1.0f / (DELAY_CROSSFADE_TIME_SEC * delay->sample_rate_hz);
     delay->buffer_length     = (int)delay->max_delay_samples + 2; // room for "older", and for rounding
 
     // Allocate the buffer
@@ -145,6 +176,10 @@ void fx_delay_reset(fx_delay_t *delay)
     delay->mix           = delay->target_mix;
     delay->feedback      = delay->target_feedback;
     delay->wet_gain      = delay->target_wet_gain;
+
+    // Stop any crossfade
+    delay->cross_gain         = 0.0f;
+    delay->next_delay_samples = delay->delay_samples;
 }
 
 void fx_delay_set_bpm(fx_delay_t *delay, float bpm)
@@ -190,7 +225,11 @@ void fx_delay_process(fx_delay_t *delay, const float *in, float *out, int num_sa
         fx_delay_smooth(delay);
 
         // Get wet value
-        float wet = fx_delay_read(delay);
+        float wet = fx_delay_read(delay, delay->delay_samples);
+
+        if (delay->cross_gain > 0.0f) {
+            wet += delay->cross_gain * (fx_delay_read(delay, delay->next_delay_samples) - wet);
+        }
 
         // Write mixed value to ring buffer
         fx_delay_write(delay, dsp_clamp(dry + delay->feedback * wet, -1.0f, 1.0f));

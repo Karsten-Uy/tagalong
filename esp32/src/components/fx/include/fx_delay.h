@@ -17,7 +17,7 @@ typedef struct {
 } fx_delay_config_t;
 
 /**
-  Create a delay, set to a quarter note at 120 bpm, half mix, half feedback, on.
+  Create a delay, set to an eighth note at 120 bpm, half mix, half feedback, on.
   Allocates memory, so call it during setup.
 
   @param config  Settings; only needs to stay valid during this call

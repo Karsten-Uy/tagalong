@@ -27,7 +27,7 @@ the others are not, the beat falls behind the music.
 |---|---|
 | Signal | A short burst of noise on every beat at 100 bpm, so that the tracker has a beat to follow. Made in `main/main.c`; no input is needed |
 | Block size | 128 samples |
-| Effects | Both on, at the tracker's tempo. The delay switches between an eighth and a whole note every 200 frames (1.2 s), so that its time keeps gliding |
+| Effects | Both on, at the tracker's tempo. The delay switches between an eighth and a whole note every 200 frames (1.2 s), so that it crossfades each time, which is its slowest case |
 | Length | 2584 frames (15 s of audio): the tempogram's 8 s window fills, the tracker locks, and then follows the beat for a few seconds |
 
 Nothing is played, so the DAC does not need to be connected.

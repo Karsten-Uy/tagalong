@@ -30,7 +30,7 @@ parameter in either the notebook or the C.
 
 | Folder | Compares | Input |
 |---|---|---|
-| `fx` | Every tuned setting, then each output sample of the delay and the tremolo (within 0.001) | Made-up notes, with 5 sets of settings for the delay and 4 for the tremolo, most of them changing while it plays |
+| `fx` | Every tuned setting, then each output sample of the delay and the tremolo (within 0.001) | Made-up notes, with 6 sets of settings for the delay and 4 for the tremolo, most of them changing while it plays |
 | `midi_clock` | Starts and Stops (exactly), then the time of each tick (within 0.01 ms) | 4 made-up songs with phase corrections, re-locks and a pause |
 | `novelty` | Every tuned setting, then each novelty value (within 0.001; peaks are 20 to 200) | 5 s each of made-up notes and three recordings from `data/wav`. Recordings that are not there are skipped, as that folder is not in git |
 | `tempogram` | Every tuned setting, then each measurement: frame (exactly), phase (within 0.001 cycles), tempo (within 0.01 bpm) | A made-up song with a tempo change and a pause, and up to 40 s each of three recordings from `data/wav` |
@@ -42,9 +42,10 @@ If a test fails, look at the first frame that differs. The later ones are
 usually a result of it.
 
 **Not covered by `fx`:**
-- The delay while its time glides to a new tempo. A `float` that large cannot hold
+- The delay while its time glides after a small tempo change. Crossfades are compared. A `float` that large cannot hold
   steps of exactly 0.01, so the C glides at a slightly different speed.
   `ut_fx_delay.c` tests the glide instead, and the sound is compared again after it.
+- The note each effect starts with. The C can have its own, so every scenario sets it.
 
 **Not covered by `tempogram`:**
 - `PEAK_OCTAVE_RATIOS`, `REFINE_MAX_CLIMB`, `REFINE_MAX_DELTA` and

@@ -21,6 +21,8 @@ static const float FX_NOTE_BEATS[FX_NOTE_COUNT] = {
 #define DELAY_MAX_STEP      0.01f  // most the delay time moves per sample; more bends the pitch
 #define DELAY_SMOOTH_SEC    0.02f  // how fast mix, feedback and on/off reach a new value
 #define DELAY_MAX_FEEDBACK  0.99f
+#define DELAY_CROSSFADE_THRESHOLD_SEC 0.005f
+#define DELAY_CROSSFADE_TIME_SEC      0.100f
 
 // Settings a new delay starts with
 #define DELAY_DEFAULT_BPM       120.0f

@@ -31,6 +31,8 @@ FX_SETTINGS = {
     "FX_NOTE_MAX_BEATS": "the longest note",
     "DELAY_MAX_STEP": "fxDelay.max_step",
     "DELAY_SMOOTH_SEC": "fxDelay.smooth, in seconds,",
+    "DELAY_CROSSFADE_THRESHOLD_SEC": "DELAY_CROSSFADE_THRESHOLD",
+    "DELAY_CROSSFADE_TIME_SEC": "DELAY_CROSSFADE_TIME",
     "DELAY_MAX_FEEDBACK": "the limit in fxDelay.set_feedback",
     "DELAY_DEFAULT_BPM": "fxDelay.bpm",
     "DELAY_DEFAULT_MIX": "fxDelay.target_mix",
@@ -40,7 +42,7 @@ FX_SETTINGS = {
     "TREMOLO_DEFAULT_BPM": "fxTremolo.bpm",
     "TREMOLO_DEFAULT_DEPTH": "fxTremolo.depth",
 }
-C_ONLY = {"DELAY_DEFAULT_NOTE", "TREMOLO_DEFAULT_NOTE"}  # not numbers: "starting settings" tests them
+C_ONLY = {"DELAY_DEFAULT_NOTE", "TREMOLO_DEFAULT_NOTE"}  # free to differ: every scenario sets its note
 
 
 def model_settings(nb):
@@ -51,7 +53,8 @@ def model_settings(nb):
     delay, limited, tremolo = nb["fxDelay"](), nb["fxDelay"](), nb["fxTremolo"]()
     limited.set_feedback(100)
     values = [max(note.value for note in nb["noteSubdivision"]),
-              delay.max_step, seconds(delay.smooth), limited.target_feedback,
+              delay.max_step, seconds(delay.smooth), nb["DELAY_CROSSFADE_THRESHOLD"],
+              nb["DELAY_CROSSFADE_TIME"], limited.target_feedback,
               delay.bpm, delay.target_mix, delay.target_feedback,
               seconds(tremolo.smooth), tremolo.BEAT_WRAP, tremolo.bpm, tremolo.depth]
     return {"Fs": nb["Fs"], "TEMPO_MIN": nb["TEMPO_MIN"], **dict(zip(FX_SETTINGS.values(), values))}
@@ -109,6 +112,12 @@ def scenarios(rate):
         ("delay", "tempo changes", 5, [
             (0, "feedback", 0), (0, "reset", 0), (1, "bpm", 119), (2, "bpm", 0), (2.2, "bpm", 121.5),
             (4, "bpm", 121)]),
+        # With feedback, so an error in a fade is repeated. Only changes large enough to fade:
+        # some alone, one during a fade, on and off around fades, and a reset during one
+        ("delay", "crossfades", 7, [
+            (0, "feedback", 0.7), (0, "reset", 0), (1, "bpm", 96), (2, "note", note("eighth")),
+            (3, "bpm", 140), (3.05, "bpm", 90), (4, "note", note("quarter")), (4.03, "enabled", 0),
+            (4.5, "bpm", 131), (4.55, "enabled", 1), (5.5, "bpm", 100), (5.55, "reset", 0)]),
         ("tremolo", "starting settings", 2.5, []),
         ("tremolo", "every note", 14, [(0, "bpm", 137)] + [(2 * k, "note", k) for k in range(len(NOTES))]),
         ("tremolo", "settings that change", 5, [
@@ -142,9 +151,13 @@ def run_notebook(nb, effect, audio, changes):
                 getattr(fx, f"set_{setting}")(bool(value) if setting == "enabled" else value)
         if effect == "delay" and i // BLOCK in changes:
             # The C glides at a slightly different speed: a float this large cannot hold
-            # steps of exactly 0.01. So leave out each glide, and 40% extra
-            glide = abs(fx.target_delay_samples - fx.delay_samples) / fx.max_step
-            check[i:i + math.ceil(1.4 * glide)] = False
+            # steps of exactly 0.01. So leave out each glide, and 40% extra. A glide waits
+            # for a crossfade to end. Crossfades are compared
+            fading = fx.cross_gain > 0
+            change = abs(fx.target_delay_samples - (fx.next_delay_samples if fading else fx.delay_samples))
+            if change < fx.cross_threshold:
+                wait = (1 - fx.cross_gain) / fx.cross_step if fading else 0
+                check[i:i + math.ceil(wait + 1.4 * change / fx.max_step)] = False
         fx.process(audio[i:i + BLOCK], out[i:i + BLOCK])
     return out, check
 
@@ -186,6 +199,7 @@ def run_scenario(k, exe):
     """Runs one scenario both ways, in a process of its own: the notebook side is slow."""
     nb = load()
     effect, _, seconds, timed = scenarios(nb["Fs"])[k]
+    timed = [(0, "note", note("quarter")), (0, "reset", 0)] + timed
     audio, changes = make_plucks(seconds, nb["Fs"]), by_block(timed, nb["Fs"])
     return *run_notebook(nb, effect, audio, changes), run_c(exe, effect, audio, changes)
 

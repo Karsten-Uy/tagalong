@@ -25,11 +25,13 @@ static const float note_beats[FX_NOTE_COUNT] = {4.0f, 2.0f, 1.0f, 0.75f, 0.5f, 1
 
 static fx_tremolo_t *tremolo;
 
-// Unity runs this before each test, so every test starts with a new tremolo, on a beat
+// Unity runs this before each test, so every test starts with a new tremolo, on a beat.
+// The note is set here, so that a new TREMOLO_DEFAULT_NOTE breaks no test
 void setUp(void)
 {
     tremolo = fx_tremolo_create(&config);
     TEST_ASSERT_NOT_NULL(tremolo);
+    fx_tremolo_set_note(tremolo, FX_NOTE_QUARTER);
 }
 
 void tearDown(void)
@@ -109,7 +111,7 @@ static void test_bad_config_refused(void)
 
 /*
   Overview:        A new tremolo pulses once per beat, down to half volume.
-  In scope:        The starting settings and volume
+  In scope:        The starting settings except the note, and the starting volume
   Out of scope:    Other settings
   Stimulus:        4 beats at 120 bpm, straight after fx_tremolo_create
   Pass conditions: Full volume on the first sample. 0.5 halfway between beats and 1 on

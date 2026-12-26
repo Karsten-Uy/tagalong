@@ -8,7 +8,7 @@ computer, not the board. From esp32/:
 */
 
 #include "fx_delay.h"
-#include "fx_priv.h" // for DELAY_MAX_FEEDBACK and DELAY_MAX_STEP
+#include "fx_priv.h" // for the limits and the crossfade settings
 #include "unity.h"
 #include <math.h>
 
@@ -18,6 +18,7 @@ computer, not the board. From esp32/:
 #define BEAT_120       22050  // samples in one beat at 120 bpm
 #define LONGEST        176400 // a whole note at 60 bpm
 #define MAX_SAMPLES    180000
+#define FADE           ((int)(DELAY_CROSSFADE_TIME_SEC * SAMPLE_RATE_HZ + 0.5f)) // samples
 
 static const fx_delay_config_t config = {
     .sample_rate_hz = SAMPLE_RATE_HZ,
@@ -29,11 +30,14 @@ static float in[MAX_SAMPLES];
 static float out[MAX_SAMPLES];
 
 // Unity runs this before each test, so every test starts with a new delay and
-// silence. The delay is never freed: only its own code can reach its buffer
+// silence. The note is set here, so that a new DELAY_DEFAULT_NOTE breaks no test.
+// The delay is never freed: only its own code can reach its buffer
 void setUp(void)
 {
     delay = fx_delay_create(&config);
     TEST_ASSERT_NOT_NULL(delay);
+    fx_delay_set_note(delay, FX_NOTE_QUARTER);
+    fx_delay_reset(delay);
     for (int i = 0; i < MAX_SAMPLES; i++) in[i] = 0.0f;
 }
 
@@ -73,6 +77,21 @@ static float repeat_time(void)
     return fabsf(total - 1.0f) < 1e-3f ? (float)moment : -1.0f;
 }
 
+// A slow ramp, so that input minus output shows the delay time
+#define SLOPE (1.0f / 262144.0f) // a power of 2, so that the ramp is exact
+
+static void make_ramp(void)
+{
+    for (int i = 0; i < MAX_SAMPLES; i++) in[i] = (float)i * SLOPE;
+}
+
+// The delay time in samples, once the ramp has come out. During a crossfade, the
+// average of both times
+static float delay_at(int i)
+{
+    return (in[i] - out[i]) / SLOPE;
+}
+
 /*
   Overview:        Settings that cannot work are refused.
   In scope:        The checks in fx_delay_create
@@ -93,7 +112,7 @@ static void test_bad_config_refused(void)
 
 /*
   Overview:        A click repeats on every beat, half as loud each time.
-  In scope:        The starting settings, feedback, and the mix of input and repeats
+  In scope:        The starting settings except the note, feedback, and the mix
   Out of scope:    Other settings
   Stimulus:        One sample of 1 into a new delay: 120 bpm, quarter note, half mix,
                    half feedback
@@ -297,9 +316,9 @@ static void test_records_while_off(void)
 }
 
 /*
-  Overview:        After a tempo change the time glides to the new one, and stays there.
+  Overview:        After a small tempo change the time glides to the new one, and stays there.
   In scope:        DELAY_MAX_STEP, both ways
-  Out of scope:    Whether a glide is what we want for a big change
+  Out of scope:    A large change (test_large_change_crossfades)
   Stimulus:        A slow ramp, so that input minus output shows the delay time. From
                    120 to 119 bpm (185 samples longer), and then back
   Pass conditions: Over each block the time moves by at most DELAY_MAX_STEP per sample (and
@@ -308,9 +327,8 @@ static void test_records_while_off(void)
 */
 static void test_tempo_change_glides(void)
 {
-    const float slope = 1.0f / 262144.0f; // a power of 2, so that the ramp is exact
     const float other = 60.0f / 119.0f * SAMPLE_RATE_HZ;
-    for (int i = 0; i < MAX_SAMPLES; i++) in[i] = (float)i * slope;
+    make_ramp();
     one_repeat(120.0f, FX_NOTE_QUARTER);
 
     run(0, 30000, BLOCK);
@@ -319,16 +337,151 @@ static void test_tempo_change_glides(void)
     fx_delay_set_bpm(delay, 120.0f);
     run(60000, 90000, BLOCK);
 
-#define DELAY_AT(i) ((in[i] - out[i]) / slope)
     float most = DELAY_MAX_STEP * BLOCK * 1.25f;
     for (int i = 29000; i < 90000; i += BLOCK) {
-        TEST_ASSERT_FLOAT_WITHIN(most, DELAY_AT(i - BLOCK), DELAY_AT(i));
+        TEST_ASSERT_FLOAT_WITHIN(most, delay_at(i - BLOCK), delay_at(i));
     }
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, BEAT_120, DELAY_AT(29999));
-    TEST_ASSERT_FLOAT_WITHIN(15.0f, BEAT_120 + 50, DELAY_AT(35000));
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, other, DELAY_AT(59999));
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, BEAT_120, DELAY_AT(89999));
-#undef DELAY_AT
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, BEAT_120, delay_at(29999));
+    TEST_ASSERT_FLOAT_WITHIN(15.0f, BEAT_120 + 50, delay_at(35000));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, other, delay_at(59999));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, BEAT_120, delay_at(89999));
+}
+
+/*
+  Overview:        After a large change the old time fades out while the new one fades in.
+  In scope:        The two reads, the length and shape of the fade, both directions
+  Out of scope:    Which changes are large (test_crossfade_threshold)
+  Stimulus:        A click with a beat of 22050 samples, then of 24500 (108 bpm), where the
+                   change comes 1000 samples before the click is due. Then the other way
+  Pass conditions: The click comes out at both times and nowhere in between. Each is as
+                   loud as its share of the fade at that moment, within 0.002
+*/
+static void test_large_change_crossfades(void)
+{
+    const float bpm[2]  = {120.0f, 108.0f};
+    const int   time[2] = {BEAT_120, 24500};
+    const int   change  = BEAT_120 - 1000;
+
+    for (int old = 0; old < 2; old++) {
+        int new = 1 - old;
+        one_repeat(bpm[old], FX_NOTE_QUARTER);
+        in[0] = 1.0f;
+        run(0, change, BLOCK);
+        fx_delay_set_bpm(delay, bpm[new]);
+        run(change, 30000, BLOCK);
+
+        for (int i = 0; i < 30000; i++) {
+            float share = (float)(i - change + 1) / FADE; // of the new time
+            float expected = i == time[old] ? 1.0f - share : i == time[new] ? share : 0.0f;
+            TEST_ASSERT_FLOAT_WITHIN(0.002f, expected, out[i]);
+        }
+    }
+}
+
+/*
+  Overview:        Only a change above the threshold crossfades. A smaller one glides.
+  In scope:        DELAY_CROSSFADE_THRESHOLD_SEC, for shorter and longer times
+  Out of scope:    The glide and the fade themselves
+  Stimulus:        A ramp, as in test_tempo_change_glides, and changes of 0.9 and 1.1 times
+                   the threshold, both ways
+  Pass conditions: Just after a fade would be over, the larger changes are finished, within
+                   0.1 samples. The smaller ones have moved DELAY_MAX_STEP per sample,
+                   within 25%
+*/
+static void test_crossfade_threshold(void)
+{
+    const float changes[] = {0.9f, -0.9f, 1.1f, -1.1f};
+    make_ramp();
+
+    for (int k = 0; k < 4; k++) {
+        float moved = changes[k] * DELAY_CROSSFADE_THRESHOLD_SEC * SAMPLE_RATE_HZ;
+        one_repeat(120.0f, FX_NOTE_QUARTER);
+        run(0, 30000, BLOCK);
+        fx_delay_set_bpm(delay, 60.0f * SAMPLE_RATE_HZ / (BEAT_120 + moved));
+        run(30000, 30000 + FADE + 10, BLOCK);
+
+        bool  fades = fabsf(changes[k]) > 1.0f;
+        float glide = copysignf(DELAY_MAX_STEP * FADE, moved);
+        TEST_ASSERT_FLOAT_WITHIN(fades ? 0.1f : fabsf(0.25f * glide), fades ? moved : glide,
+                                 delay_at(30000 + FADE + 9) - BEAT_120);
+    }
+}
+
+/*
+  Overview:        A change during a crossfade waits until that fade is over.
+  In scope:        Keeping the time being faded to, and what follows the fade
+  Out of scope:    A single change (test_large_change_crossfades)
+  Stimulus:        A ramp. From 120 to 96 bpm, and 2000 samples later to 150 bpm (a large
+                   change) or to 96.3 bpm (a small one)
+  Pass conditions: The first fade reaches 96 bpm in a straight line, within 5 samples.
+                   Then 150 bpm gets a fade of its own, and 96.3 bpm a glide
+*/
+static void test_change_during_crossfade(void)
+{
+    const float first = 60.0f / 96.0f * SAMPLE_RATE_HZ;
+    const float bpm[] = {150.0f, 96.3f};
+    make_ramp();
+
+    for (int k = 0; k < 2; k++) {
+        one_repeat(120.0f, FX_NOTE_QUARTER);
+        run(0, 30000, BLOCK);
+        fx_delay_set_bpm(delay, 96.0f);
+        run(30000, 32000, BLOCK);
+        fx_delay_set_bpm(delay, bpm[k]);
+        run(32000, 60000, BLOCK);
+
+        for (int i = 0; i < FADE; i++) {
+            float share = (float)(i + 1) / FADE;
+            TEST_ASSERT_FLOAT_WITHIN(5.0f, BEAT_120 + share * (first - BEAT_120), delay_at(30000 + i));
+        }
+        float second = 60.0f / bpm[k] * SAMPLE_RATE_HZ;
+        float halfway = k == 0 ? (first + second) / 2.0f : first - DELAY_MAX_STEP * FADE / 2;
+        TEST_ASSERT_FLOAT_WITHIN(10.0f, halfway, delay_at(30000 + FADE + FADE / 2));
+        TEST_ASSERT_FLOAT_WITHIN(0.1f, second, delay_at(59999));
+    }
+}
+
+/*
+  Overview:        Turning it off works as usual during a crossfade.
+  In scope:        The on/off fade, which goes on next to the crossfade
+  Out of scope:    The mix and the feedback, which are smoothed in the same way
+  Stimulus:        A steady 0.5 with a mix of 1, before the first repeat. Off and a large
+                   change of tempo at the same time
+  Pass conditions: The same fade as in test_on_off_fades
+*/
+static void test_off_during_crossfade(void)
+{
+    for (int i = 0; i < MAX_SAMPLES; i++) in[i] = 0.5f;
+    one_repeat(120.0f, FX_NOTE_QUARTER);
+    run(0, 1000, BLOCK);
+    fx_delay_set_enabled(delay, false);
+    fx_delay_set_bpm(delay, 96.0f);
+    run(1000, 11000, BLOCK);
+
+    for (int i = 1; i < 11000; i++) TEST_ASSERT_FLOAT_WITHIN(0.001f, out[i - 1], out[i]);
+    TEST_ASSERT_FLOAT_WITHIN(0.005f, 0.5f * 0.632f, out[1000 + 882]);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.5f, out[10999]);
+}
+
+/*
+  Overview:        A reset stops a crossfade.
+  In scope:        A reset halfway through a fade
+  Out of scope:    Clearing the sound (test_reset_forgets)
+  Stimulus:        Sixteenths from 60 to 150 bpm (4410 samples). Halfway through that fade,
+                   100 bpm (6615 samples) and a reset, then a click
+  Pass conditions: One whole repeat, at 100 bpm, and nothing at 150 bpm
+*/
+static void test_reset_stops_crossfade(void)
+{
+    one_repeat(60.0f, FX_NOTE_SIXTEENTH);
+    fx_delay_set_bpm(delay, 150.0f);
+    run(0, FADE / 2, BLOCK);
+    fx_delay_set_bpm(delay, 100.0f);
+    fx_delay_reset(delay);
+
+    in[0] = 1.0f;
+    run(0, 20000, BLOCK);
+    for (int i = 0; i < 20000; i++) TEST_ASSERT_FLOAT_WITHIN(1e-3f, i == 6615 ? 1.0f : 0.0f, out[i]);
 }
 
 /*
@@ -456,6 +609,11 @@ int main(void)
     RUN_TEST(test_mix_and_feedback_fade);
     RUN_TEST(test_records_while_off);
     RUN_TEST(test_tempo_change_glides);
+    RUN_TEST(test_large_change_crossfades);
+    RUN_TEST(test_crossfade_threshold);
+    RUN_TEST(test_change_during_crossfade);
+    RUN_TEST(test_off_during_crossfade);
+    RUN_TEST(test_reset_stops_crossfade);
     RUN_TEST(test_output_is_limited);
     RUN_TEST(test_buffer_wraps);
     RUN_TEST(test_reset_forgets);

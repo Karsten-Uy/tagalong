@@ -26,7 +26,7 @@ for the limits.
 #define BURST_AMPLITUDE 0.5f
 #define BURST_TAU_SEC   0.03f   // how fast each burst fades out
 #define LIMIT_FRAC      0.5f    // of the time available; the rest is for the other tasks
-#define NOTE_FRAMES     200     // the delay gets another note this often, so its time glides
+#define NOTE_FRAMES     200     // the delay gets another note this often, so it crossfades
 
 #define FRAME_SEC ((float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ)
 #define BLOCK_SEC ((float)AUDIO_BLOCK_SAMPLES / AUDIO_SAMPLE_RATE_HZ)
@@ -190,7 +190,7 @@ void app_main(void)
         this_novelty_us = 0;
         frame++;
 
-        // Another note makes the delay time glide
+        // Another note makes the delay crossfade, its slowest case: two reads per sample
         if (frame % NOTE_FRAMES == 0) {
             fx_delay_set_note(delay, frame / NOTE_FRAMES % 2 ? FX_NOTE_WHOLE : FX_NOTE_EIGHTH);
         }

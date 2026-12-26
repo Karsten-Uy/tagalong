@@ -145,24 +145,135 @@ All of these go in the Python reference first.
   - the confidence threshold that counts as "lost";
   - whether the effect fades back in automatically when the beat
     re-locks;
-  - how the player sees it (the §3.5 proposal uses a tempo LED).
+  - how the player sees it: decided, the beat LED in §3.5.
 
 ### 3.5 Controls
 
-- **[owner]** On hand: plenty of footswitches and 3 pots.
-- **[owner]** "Whatever works there."
-- **[Claude] Proposal below, pending your OK.**
+**[owner] 2026-12-26:** this layout replaces the earlier four-footswitch proposal.
+Try it with `make esp32/pedal_sim` before cutting anything.
 
-| Control | Function | Why |
+**On hand [owner]:** 4 single-turn pots (270°), non-latching footswitches, LEDs in
+several colours, and an iPhone box, 175 × 95 mm and 50 mm deep.
+
+```
+┌──────── 95 mm ────────┐
+│   ( MIX )  ( REPEATS )│   20 mm from the top
+│  ( DEPTH )   ( NOTE ) │   48
+│                       │
+│ slower ○ [ 100 ] ○ faster   68
+│    ○      ◉      ○    │   85   beat in the centre
+│ [DELAY]     [TREMOLO] │  100
+│                       │
+│           ○           │  140
+│        [TEMPO]        │  155
+└───────────────────────┘  175
+```
+
+| Part | Centres, from the left edge | Size |
 |---|---|---|
-| FS1 | Bypass, with a fade in and out | The same fade as §3.4, so the two behave the same way |
-| FS2 | Effect: delay / tremolo / both | One switch, with an LED for each |
-| FS3 | **Hold tempo** (press) / **tap tempo** (hold, then tap) | A manual fallback when the tracking is wrong |
-| FS4 | Cycle the subdivision: ♩ → ♪. → ♪ → triplet | With your hands busy, a footswitch is easier than a knob |
-| P1 | Delay mix | — |
-| P2 | Delay feedback | — |
-| P3 | Tremolo depth | The tremolo's rate comes from the tempo × subdivision; the shape is fixed (sine) for the sprint |
-| LED | Tempo LED: blinks on the beat while locked, goes dark when the beat is lost | The feedback for §3.4: the player sees the state at a glance |
+| Knobs | 25 and 70 mm | 15 mm across |
+| Footswitches and their LEDs | Delay 20, Tremolo 75, Tempo 47.5 mm | 12.5 mm across, about 61 mm from Tempo to the others |
+| Beat LED | 47.5 mm | |
+| Slower and faster LEDs | 12 and 83 mm | |
+| Display | 47.5 mm | about 42 mm wide; measure the real one |
+
+**Knobs.** Each does one thing, so the pointer always shows the setting.
+
+| Knob | Range | Code |
+|---|---|---|
+| Mix | 0 to 60% repeats | `fx_delay_set_mix` |
+| Repeats | feedback 0 to 0.9, curved so that equal turns sound equal | `fx_delay_set_feedback` |
+| Depth | 0 to 100% | `fx_tremolo_set_depth` |
+| Note | ♩, ♪., ♪ or triplet, for both effects | `fx_delay_set_note`, `fx_tremolo_set_note` |
+
+**Switches.** The code remembers on and off. Everything is off at power-on, and the
+pedal follows the player.
+
+| Switch | Press | LED |
+|---|---|---|
+| Delay | on / off | on while the delay is on |
+| Tremolo | on / off | on while the tremolo is on |
+| Tempo | **Tap once:** freeze the current tempo. **Tap 2+ times:** set the tempo and the beat. **Hold 1 s:** follow again | on while the tempo is held |
+
+- Delay and Tremolo both off is the bypass.
+- **[owner] 2026-12-26:** separate Click and Tempo footswitches were confusing, and so was
+  a click that only sounds while the tempo is held. So the click is a small button on the
+  side, and plays on every beat, tracked or held.
+  To hear your own drift, hold the tempo: a click that follows you hides it.
+- If the taps are close to half or double the tracked tempo, keep the tracked tempo and
+  only correct the multiple.
+- One tap with no beat yet does nothing: there is no tempo to freeze.
+
+**Small buttons [owner] 2026-12-26:** five 6 mm ones on the right side, out of reach of the
+foot, 15 mm below the lid. The display confirms each press.
+
+| Button | From the top edge | Press | Hold |
+|---|---|---|---|
+| Click | 75 mm | click on / off | 1 s: switch between mixed into OUT, and only on CLICK |
+| Volume − / + | 95 and 107 mm | click volume, 0 to 9 | repeats |
+| BPM − / + | 127 and 139 mm | hold the tempo, and move it by 1 BPM | repeats |
+
+- All five share **one analog pin** through different resistors, so only one can be read
+  at a time.
+- Solder them to a strip of perfboard behind the wall; the cardboard cannot hold them.
+
+**Beat LED**
+
+| It does | Meaning |
+|---|---|
+| Off | Nobody is playing |
+| Breathes | Listening, no beat yet |
+| Flashes | Following, or the held tempo |
+| Flashes dimly | The playing may have stopped |
+
+**Slower and faster LEDs** (for practice). **[owner] 2026-12-26:** they work all the time,
+not only while the tempo is held. **[Claude]** What they compare the playing with:
+- **Held:** the held tempo.
+- **Following:** the player's own settled tempo. It moves only after 8 s at a steady new
+  tempo (within 0.5%), and then the LEDs go off. A sudden change of over 8% counts as a
+  new song. A very slow drift can pass as steady, so hold the tempo to catch that.
+
+**[owner]** Each is fully on or off, never dimmed. One comes on at 0.6% drift and goes off
+below 0.4%, so it does not flicker at the limit. Half and double tempo count as the same. On
+`121_bpm_rushing_ag.wav`, "faster" comes on 32 s in, and the speed-up starts at about
+26 s. They show drift over several seconds, not whether one note was early. Both are the same colour and
+not red, because a planned speed-up is not a mistake.
+
+**Display:** `---` with no beat, the tracked BPM about once a second, or the held BPM. It
+shows `CLIP` when the input is too loud. To buy: a 4-digit **TM1637** module, the version
+with decimal points and no colon. Run it from 3.3 V.
+
+**Inputs and outputs**
+
+| Port | Where | Signal |
+|---|---|---|
+| IN, 1/4" mono | right side, 35 mm from the top | guitar → op-amp → ADC |
+| OUT, 1/4" mono | left side, 35 mm from the top | DAC left: guitar with effects |
+| CLICK, 1/4" mono, optional | left side, 70 mm from the top | DAC right: click only |
+| USB | top edge | power and USB-MIDI |
+
+- **Click routing:** mixed puts the click into OUT too. Separate keeps it only on CLICK.
+  Build mixed first.
+- **Input gain:** the 10 kΩ trim pot at the ADC stage, set once. Retune
+  `TRACKER_ON_LEVEL` after changing it.
+- **Output level:** the DAC is far louder than a guitar. Try 10 kΩ in series and 1 kΩ to
+  ground before an amp; leave them out for a line input.
+
+**Pins:** 4 pots, 3 footswitches, 6 LEDs, 2 for the display and 1 for the small buttons is
+16. Not assigned yet.
+
+**Before cutting the box:**
+- stiffen the lid and the jack holes, because the box is cardboard;
+- check that the jacks, pots, switches and boards fit inside together;
+- try the switch spacing with shoes on.
+
+**The firmware still needs:**
+- a crossfade when the delay time changes a lot. Today ♩ to ♪ at 120 BPM glides for
+  about 25 s;
+- fading the effects out when the beat is lost (§3.4);
+- a held clock, tap tempo and the click.
+
+**Open:** should the MIDI clock (§3.6) follow the held tempo too?
 
 ### 3.6 MIDI out
 
@@ -200,7 +311,7 @@ PSRAM).
 ### 4.2 Not yet ordered — needed for this pivot
 
 **[owner] 2026-12-21:**
-- Footswitches, pots and LEDs are on hand.
+- Footswitches, 4 pots and LEDs are on hand. The display (§3.5) is not.
 - **I2S DAC (#1): ordered.** Funsto GY-PCM5102 2-pack (Amazon.ca
   B0DQJ2RPX9, $14.59), arriving Dec 23.
   - Reviews report that the **H1L–H4L jumper labels are wrong or

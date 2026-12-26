@@ -13,6 +13,9 @@ PYTHON      ?= python
 PROJECT     := src
 CLIP        ?= ../data/wav/93_pause_120_ag.wav
 
+# The simulator needs more libraries than the rest, so prefer the repo's own Python
+SIM_PYTHON  ?= $(firstword $(wildcard ../.venv/Scripts/python.exe) $(PYTHON))
+
 # Every folder in integration_tests/ that is an ESP-IDF project
 TESTS := $(patsubst %/CMakeLists.txt,%,$(wildcard integration_tests/*/CMakeLists.txt))
 
@@ -71,6 +74,9 @@ make reconfig    Apply changes made to sdkconfig.defaults
 make clean       Delete all build output
 make ports       List serial ports
 
+make pedal_sim   Try the pedal's controls in a window, on this computer
+make pedal_sim_test  Check the logic behind those controls
+
 Unit tests (on this computer):
   make unit_tests$(foreach t,$(UT_DIRS) $(UNIT_TESTS),$(NEWLINE)  make $(t))
 
@@ -86,7 +92,8 @@ endef
 .DEFAULT_GOAL := help
 .PHONY: help build flash monitor run clip size menuconfig reconfig clean ports $(TESTS) $(TESTS:%=%/) \
         unit_tests $(UNIT_TESTS) $(UT_DIRS) $(UT_DIRS:%=%/) \
-        $(UT_FILES) model_tests $(MODEL_TESTS) $(MODEL_TESTS:%=%/) FORCE
+        $(UT_FILES) model_tests $(MODEL_TESTS) $(MODEL_TESTS:%=%/) \
+        pedal_sim pedal_sim/ pedal_sim_test FORCE
 
 help:
 	@$(info $(HELP))exit 0
@@ -138,6 +145,13 @@ model_tests:
 # Run one model test by its folder; a trailing slash is fine too.
 $(MODEL_TESTS) $(MODEL_TESTS:%=%/):
 	@& '$(PYTHON)' $(@:/=)/compare.py; exit $$LASTEXITCODE
+
+# The pedal as a window, running the same C as the board.
+pedal_sim pedal_sim/:
+	@& '$(SIM_PYTHON)' pedal_sim/gui.py; exit $$LASTEXITCODE
+
+pedal_sim_test:
+	@& '$(SIM_PYTHON)' pedal_sim/test_controls.py; exit $$LASTEXITCODE
 
 size:
 	$(call IDF,size)

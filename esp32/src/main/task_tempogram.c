@@ -33,11 +33,11 @@ static void tempogram_task(void *arg)
 
         // Process the new novelty data
         tempogram_measurement_t meas;
-        bool have_measurement = tempogram_process(tempogram, frame.novelty, &meas);
+        bool have_new_measurement = tempogram_process(tempogram, frame.novelty, &meas);
 
         // If there is a valid measurement put it in the queue for the novelty task,
         // which corrects the tracker with it
-        if (have_measurement) {
+        if (have_new_measurement) {
             tracker_measurement_t tracker_meas = {
                 .newest_frame      = meas.newest_frame,
                 .centre_age_frames = meas.centre_age_frames,
@@ -51,20 +51,17 @@ static void tempogram_task(void *arg)
 
 esp_err_t task_tempogram_start(task_links_t *links)
 {
-    // Set tempogram configs
+    // Create tempogram
     tempogram_config_t tempogram_config = {
         .frame_sec     = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ,
         .update_frames = TEMPOGRAM_UPDATE_FRAMES,
         .tempo_min_bpm = TEMPO_MIN_BPM,
         .tempo_max_bpm = TEMPO_MAX_BPM,
     };
-
-    // Create a tempogram
     tempogram = tempogram_create(&tempogram_config);
-    if (tempogram == NULL) {
-        return ESP_ERR_INVALID_ARG;
-    }
+    if (tempogram == NULL) return ESP_ERR_INVALID_ARG;
 
+    // Create the task
     BaseType_t ok = xTaskCreatePinnedToCore(
         tempogram_task,              // the function to run
         "tempogram",                 // a name, for error messages

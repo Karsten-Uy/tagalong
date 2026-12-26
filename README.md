@@ -48,4 +48,6 @@ Measured by `make esp32/model_tests/<name>`. The model uses `double` and the fir
 | --- | --- | --- |
 | Novelty | 3 recordings and made-up notes, 5 s each | 0.0001, where peaks are 23 to 154 |
 | Tempogram | 3 recordings of up to 40 s and a 60 s made-up song | 0.004 BPM, 0.000002 of a beat (not counting the first 4 s of playing) |
+| Delay | Made-up notes, 5 sets of settings, 31 s in all | 0.0003, where full volume is 1 (not counting while the time glides to a new tempo) |
+| Tremolo | Made-up notes, 4 sets of settings, 28 s in all | 0.0004, where full volume is 1 |
 | Tracker | 4 made-up songs, 130 s each | 0.0001 BPM, 0.00002 of a beat, every beat on the same frame |

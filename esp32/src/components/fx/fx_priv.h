@@ -24,7 +24,7 @@ static const float FX_NOTE_BEATS[FX_NOTE_COUNT] = {
 
 // Settings a new delay starts with
 #define DELAY_DEFAULT_BPM       120.0f
-#define DELAY_DEFAULT_NOTE      FX_NOTE_QUARTER
+#define DELAY_DEFAULT_NOTE      FX_NOTE_EIGHTH
 #define DELAY_DEFAULT_MIX       0.5f
 #define DELAY_DEFAULT_FEEDBACK  0.5f
 
@@ -34,5 +34,5 @@ static const float FX_NOTE_BEATS[FX_NOTE_COUNT] = {
                                        // number of times, so the pulse does not jump
 // Settings a new tremolo starts with
 #define TREMOLO_DEFAULT_BPM     120.0f
-#define TREMOLO_DEFAULT_NOTE    FX_NOTE_QUARTER
+#define TREMOLO_DEFAULT_NOTE    FX_NOTE_EIGHTH
 #define TREMOLO_DEFAULT_DEPTH   0.5f

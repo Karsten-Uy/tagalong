@@ -11,12 +11,13 @@ NOTE_OVERLAP = 0.02     # how far past a border the Note knob must go before it 
 
 TAP_TIMEOUT_SEC = 1.5   # a longer gap starts a new count
 TAP_MIN_SEC = 0.2       # a shorter one is the switch bouncing
+HOLD_PRESS_SEC = 1.0    # keeping Tap / Hold down this long holds the tempo, or follows again
 TAP_MAX_COUNT = 5       # taps to average over
 TAP_RATIO_TOL = 0.06    # how close to half or double the tracked tempo counts as correcting it
-LONG_PRESS_SEC = 1.0
+PEAK_HOLD_SEC = 2.0     # how long the input level keeps showing the loudest peak
 
 BPM_MIN, BPM_MAX = 40, 300  # what the BPM buttons can reach
-BPM_START = 120             # where they start with no beat and no earlier tempo
+BPM_START = 120             # for the effects at power-on, until there is a beat
 REPEAT_AFTER_SEC = 0.5      # holding a - or + button repeats it after this long
 REPEAT_EVERY_SEC = 0.1
 VOLUME_MAX, VOLUME_START = 9, 5
@@ -53,8 +54,13 @@ def note_index(turn, current):
     return min(3, int(turn * 4))
 
 
-class TempoSwitch:
-    """Tap = freeze the tempo, tap 2 or more times = set it, hold for 1 s = follow again.
+class Tempo:
+    """The Tap / Hold switch and the BPM buttons.
+
+    Held: the effects keep bpm. Otherwise they follow the tracker, and use start_bpm while it
+    has no beat. Keeping the switch down holds the tempo, or follows again. Tapping 2+ times
+    sets the tempo and holds it; keeping the last tap down then lets go of it again. One tap
+    does nothing.
 
     Times are in seconds, from any clock. tracked_bpm is None when there is no beat.
     """
@@ -62,22 +68,19 @@ class TempoSwitch:
     def __init__(self):
         self.held = False
         self.bpm = 0.0
+        self.start_bpm = float(BPM_START)
         self.taps = []
-        self.pressed_at = None
+        self.down_since = None  # while the switch is down and may become a hold
 
-    def press(self, now, tracked_bpm):
-        """Returns True if this tap also says where the beat is."""
-        self.pressed_at = now
+    def tap(self, now, tracked_bpm):
+        """Tap / Hold goes down. Returns True if this set the tempo, and so where the beat is."""
         if self.taps and now - self.taps[-1] < TAP_MIN_SEC:
             return False
         if self.taps and now - self.taps[-1] > TAP_TIMEOUT_SEC:
             self.taps = []
+        self.down_since = now
         self.taps = (self.taps + [now])[-TAP_MAX_COUNT:]
-
         if len(self.taps) == 1:
-            # With no beat there is nothing to freeze, so wait for a second tap
-            if not self.held and tracked_bpm:
-                self.held, self.bpm = True, tracked_bpm
             return False
 
         bpm = 60 * (len(self.taps) - 1) / (self.taps[-1] - self.taps[0])
@@ -87,21 +90,37 @@ class TempoSwitch:
         self.held, self.bpm = True, bpm
         return True
 
-    def nudge(self, step, tracked_bpm):
-        """The BPM buttons: hold the tempo if it is not held yet, and move it to the next whole number."""
-        bpm = self.bpm if self.held else tracked_bpm or self.bpm or BPM_START
-        self.held, self.bpm = True, float(min(BPM_MAX, max(BPM_MIN, round(bpm) + step)))
-        self.taps = []
-
     def release(self):
-        self.pressed_at = None
+        """Tap / Hold comes up."""
+        self.down_since = None
 
-    def update(self, now):
-        """Call often: notices a long press while it is still down."""
-        if self.pressed_at is not None and now - self.pressed_at >= LONG_PRESS_SEC:
-            self.held = False
-            self.taps = []
-            self.pressed_at = None
+    def check_hold(self, now, tracked_bpm):
+        """Call often: acts once the switch has been down long enough, without waiting for release."""
+        if self.down_since is None or now - self.down_since < HOLD_PRESS_SEC:
+            return
+        self.down_since, self.taps = None, []
+        self.held = not self.held
+        if self.held:
+            self.bpm = tracked_bpm or self.start_bpm
+
+    def nudge(self, step, tracked_bpm):
+        """The BPM buttons: move the tempo to the next whole number.
+
+        Holds it if there is a beat, or the tracker would replace it at once. With no beat this
+        only moves start_bpm, until the tracker finds one.
+        """
+        bpm = self.bpm if self.held else tracked_bpm or self.start_bpm
+        bpm = float(min(BPM_MAX, max(BPM_MIN, round(bpm) + step)))
+        self.taps = []
+        if self.held or tracked_bpm:
+            self.held, self.bpm = True, bpm
+        else:
+            self.start_bpm = bpm
+
+    def update(self, tracked_bpm):
+        """Call often: remembers the tempo, to carry on from if the beat is lost."""
+        if self.held or tracked_bpm:
+            self.start_bpm = self.bpm if self.held else tracked_bpm
 
 
 class RepeatButton:
@@ -122,6 +141,18 @@ class RepeatButton:
             return False
         self.next_at += REPEAT_EVERY_SEC
         return True
+
+
+class PeakHold:
+    """The loudest input peak of the last PEAK_HOLD_SEC, to set the input gain by."""
+
+    def __init__(self):
+        self.recent = []  # (time, peak)
+
+    def update(self, now, peak):
+        """Call often. peak: 0 to 1, where 1 is clipping. Returns the loudest in percent."""
+        self.recent = [(t, p) for t, p in self.recent if now - t < PEAK_HOLD_SEC] + [(now, peak)]
+        return round(100 * max(p for _, p in self.recent))
 
 
 def click_level(volume):
@@ -172,6 +203,11 @@ class DriftLights:
         if amount is not None and abs(amount) >= DRIFT_ON:
             self.side = 1 if amount > 0 else -1
         return int(self.side < 0), int(self.side > 0)
+
+
+def locked(active, state):
+    """Whether the pedal is following your beat now: it found one, and you are still playing."""
+    return bool(active and state == PLAYING)
 
 
 def beat_light(now, held, running, state, phase, bpm):

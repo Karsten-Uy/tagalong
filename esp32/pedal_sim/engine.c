@@ -3,8 +3,8 @@
 The pedal's audio path on a computer: the components the board runs, with the same settings,
 called one after another instead of from FreeRTOS tasks. gui.py builds this as a DLL.
 
-What the firmware does not have yet is prototyped here: the held tempo, the click, fading the
-effects out without a beat, and jumping to a new delay time instead of gliding.
+What the firmware does not have yet is prototyped here: a tempo to use without a beat, the held
+tempo, and the click.
 
 */
 
@@ -24,8 +24,6 @@ effects out without a beat, and jumping to a new delay time instead of gliding.
 
 #define CLICK_FREQ_HZ   1000.0f
 #define CLICK_TAU_SEC   0.01f
-#define JUMP_MIN_CHANGE 0.05f // a bigger change of delay time than this jumps; a smaller one glides
-#define JUMP_FADE_SEC   0.05f
 
 // Same order as Controls in gui.py
 typedef struct {
@@ -38,13 +36,11 @@ typedef struct {
     int32_t delay_on;
     int32_t tremolo_on;
     int32_t click_on;
-    int32_t separate_click; // 1: guitar on the left, click on the right. 0: both on both
     int32_t held;
     float   held_bpm;
-    float   tap_phase;      // where in the beat the held clock should be, when tap_count changes
+    float   start_bpm;      // used while there is no beat and nothing is held
+    float   tap_phase;      // where in the beat our own clock should be, when tap_count changes
     int32_t tap_count;
-    int32_t fade_when_lost; // 1: no beat, no effects
-    int32_t jump;           // 1: jump to a new delay time. 0: glide, as fx_delay does now
 } controls_t;
 
 // Same order as Status in gui.py
@@ -52,8 +48,7 @@ typedef struct {
     int32_t state;       // tracker_fsm_state_t
     int32_t active;      // the tracker has a beat
     float   tracked_bpm;
-    int32_t running;     // there is a beat, tracked or held
-    float   bpm;         // of that beat
+    float   bpm;         // that the effects use, and where in its beat they are
     float   phase;
     float   peak;        // loudest input sample of this call; 1 is clipping
 } status_t;
@@ -66,14 +61,10 @@ typedef struct {
     uint32_t         frames;
     float            last_phase;
 
-    bool    held;
-    double  held_phase; // a float drifts by 0.01% here
+    double  own_phase; // of our own clock, for a held or starting tempo. A float drifts by 0.01%
     int32_t tap_count;
 
-    fx_delay_t   *delay[2]; // one plays. The other takes over when the delay time jumps
-    int           current;
-    float         delay_beats_sec; // delay time the current one was last set to
-    float         fade;            // 0 to 1: how far the current one has faded in
+    fx_delay_t   *delay;
     fx_tremolo_t *tremolo;
 
     int since_click; // samples, or -1 when there is none
@@ -108,14 +99,12 @@ EXPORT engine_t *engine_create(void)
     e->novelty     = novelty_create(&novelty_config);
     e->tempogram   = tempogram_create(&tempogram_config);
     e->tracker     = tracker_create(&tracker_config);
-    e->delay[0]    = fx_delay_create(&delay_config);
-    e->delay[1]    = fx_delay_create(&delay_config);
+    e->delay       = fx_delay_create(&delay_config);
     e->tremolo     = fx_tremolo_create(&tremolo_config);
-    e->fade        = 1.0f;
     e->last_phase  = -1.0f;
     e->since_click = -1;
     e->click_wait  = -1;
-    if (!e->novelty || !e->tempogram || !e->tracker || !e->delay[0] || !e->delay[1] || !e->tremolo)
+    if (!e->novelty || !e->tempogram || !e->tracker || !e->delay || !e->tremolo)
         return NULL;
     return e;
 }
@@ -153,60 +142,24 @@ static void follow(engine_t *e, const float *block)
 }
 
 /**
-  Run the delay. For a big change of delay time, start the other delay at the new time, empty,
-  and fade over to it.
- */
-static void run_delay(engine_t *e, const controls_t *c, bool running, float bpm, float *block)
-{
-    static const float beats[FX_NOTE_COUNT] = {4.0f, 2.0f, 1.0f, 0.75f, 0.5f, 1.0f / 3.0f, 0.25f};
-    bool  fading   = e->fade < 1.0f;
-    float time_sec = beats[c->note] * 60.0f / bpm;
-    bool  jump     = c->jump && fabsf(time_sec / e->delay_beats_sec - 1.0f) > JUMP_MIN_CHANGE;
+  Move our own clock on by one block, and make the click, on that clock or the tracked beat.
 
-    if (jump && !fading) e->current = !e->current;
-    for (int i = 0; i < 2; i++) {
-        fx_delay_set_mix(e->delay[i], c->mix);
-        fx_delay_set_feedback(e->delay[i], c->feedback);
-        fx_delay_set_enabled(e->delay[i], c->delay_on && (running || !c->fade_when_lost));
-    }
-    // While fading, keep the time as it is: another jump has to wait for the fade
-    if (!(jump && fading)) {
-        fx_delay_set_bpm(e->delay[e->current], bpm);
-        fx_delay_set_note(e->delay[e->current], c->note);
-        e->delay_beats_sec = time_sec;
-    }
-    if (jump && !fading) {
-        fx_delay_reset(e->delay[e->current]);
-        e->fade = 0.0f;
-    }
-
-    float old[AUDIO_BLOCK_SAMPLES];
-    bool  mix_old = e->fade < 1.0f;
-    if (mix_old) fx_delay_process(e->delay[!e->current], block, old, AUDIO_BLOCK_SAMPLES);
-    fx_delay_process(e->delay[e->current], block, block, AUDIO_BLOCK_SAMPLES);
-    for (int i = 0; mix_old && i < AUDIO_BLOCK_SAMPLES; i++) {
-        block[i] = old[i] + e->fade * (block[i] - old[i]);
-        e->fade  = fminf(1.0f, e->fade + 1.0f / (JUMP_FADE_SEC * AUDIO_SAMPLE_RATE_HZ));
-    }
-}
-
-/**
-  Move the held clock on by one block, and make the click, on the held or the tracked beat.
+  @param own    true: our own clock sets the beat. false: the tracker does
 
   @param click  Filled with the click, silent if it is off
  */
-static void run_held_clock(engine_t *e, const controls_t *c, float *click)
+static void run_clock(engine_t *e, const controls_t *c, bool own, float bpm, float *click)
 {
-    double step = c->held_bpm / 60.0 / AUDIO_SAMPLE_RATE_HZ;
+    double step = bpm / 60.0 / AUDIO_SAMPLE_RATE_HZ;
     for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
-        if (e->held) {
-            e->held_phase += step;
-            if (e->held_phase >= 1.0) {
-                e->held_phase -= 1.0;
+        if (own) {
+            e->own_phase += step;
+            if (e->own_phase >= 1.0) {
+                e->own_phase -= 1.0;
                 if (c->click_on) e->since_click = 0;
             }
         }
-        if (e->click_wait >= 0 && e->click_wait-- == 0 && c->click_on && !e->held) e->since_click = 0;
+        if (e->click_wait >= 0 && e->click_wait-- == 0 && c->click_on && !own) e->since_click = 0;
         click[i] = 0.0f;
         if (e->since_click >= 0) {
             float sec = (float)e->since_click++ / AUDIO_SAMPLE_RATE_HZ;
@@ -220,7 +173,7 @@ static void run_held_clock(engine_t *e, const controls_t *c, float *click)
   Run the pedal on some audio.
 
   @param in           Mono, -1 to 1
-  @param out          Filled with num_samples left and right pairs
+  @param out          Filled with num_samples left and right pairs, both the same: the pedal is mono
   @param num_samples  A multiple of AUDIO_BLOCK_SAMPLES
  */
 EXPORT void engine_process(engine_t *e, const controls_t *c, const float *in, float *out,
@@ -235,42 +188,44 @@ EXPORT void engine_process(engine_t *e, const controls_t *c, const float *in, fl
         }
         follow(e, block);
 
-        // Holding starts from the tracked beat, and a tap moves it
-        if (c->held && !e->held && e->beat.active) e->held_phase = dsp_wrap_phase(e->beat.phase);
-        if (c->tap_count != e->tap_count) e->held_phase = dsp_wrap_phase(c->tap_phase);
-        e->held      = c->held;
+        // Our own clock copies the tracked beat, so that it can carry on from there when the tempo
+        // is held or the beat is lost. A tap moves it
+        bool own = c->held || !e->beat.active;
+        if (!own) e->own_phase = dsp_wrap_phase(e->beat.phase);
+        if (c->tap_count != e->tap_count) e->own_phase = dsp_wrap_phase(c->tap_phase);
         e->tap_count = c->tap_count;
 
-        bool  running = e->held || e->beat.active;
-        float bpm     = e->held ? c->held_bpm : e->beat.active ? e->beat.bpm : status->bpm;
-        float phase   = e->held ? (float)e->held_phase : e->beat.phase;
-        if (bpm <= 0.0f) bpm = 120.0f; // nothing heard yet: what the effects start with
-        if (e->delay_beats_sec <= 0.0f) e->delay_beats_sec = 0.25f;
+        float bpm   = c->held ? c->held_bpm : own ? c->start_bpm : e->beat.bpm;
+        float phase = own ? (float)e->own_phase : e->beat.phase;
 
-        run_delay(e, c, running, bpm, block);
+        fx_delay_set_mix(e->delay, c->mix);
+        fx_delay_set_feedback(e->delay, c->feedback);
+        fx_delay_set_enabled(e->delay, c->delay_on);
+        fx_delay_set_bpm(e->delay, bpm);
+        fx_delay_set_note(e->delay, c->note);
+        fx_delay_process(e->delay, block, block, AUDIO_BLOCK_SAMPLES);
 
         fx_tremolo_set_note(e->tremolo, c->note);
         fx_tremolo_set_depth(e->tremolo, c->depth);
-        fx_tremolo_set_enabled(e->tremolo, c->tremolo_on && (running || !c->fade_when_lost));
+        fx_tremolo_set_enabled(e->tremolo, c->tremolo_on);
         fx_tremolo_set_bpm(e->tremolo, bpm);
-        if (running && phase != e->last_phase) {
+        if (phase != e->last_phase) {
             fx_tremolo_set_phase(e->tremolo, phase);
             e->last_phase = phase;
         }
         fx_tremolo_process(e->tremolo, block, block, AUDIO_BLOCK_SAMPLES);
 
-        run_held_clock(e, c, click);
+        run_clock(e, c, own, bpm, click);
         for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
             float mixed = dsp_clamp(block[i] + click[i], -1.0f, 1.0f);
-            out[2 * (start + i)]     = c->separate_click ? block[i] : mixed;
-            out[2 * (start + i) + 1] = c->separate_click ? click[i] : mixed;
+            out[2 * (start + i)]     = mixed;
+            out[2 * (start + i) + 1] = mixed;
         }
 
         status->state       = e->beat.state;
         status->active      = e->beat.active;
         status->tracked_bpm = e->beat.bpm;
-        status->running     = running;
         status->bpm         = bpm;
-        status->phase       = e->held ? (float)e->held_phase : e->beat.phase;
+        status->phase       = own ? (float)e->own_phase : e->beat.phase;
     }
 }

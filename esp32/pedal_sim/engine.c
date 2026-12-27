@@ -71,6 +71,17 @@ typedef struct {
     int click_wait;  // samples until the next tracked beat's click, or -1
 } engine_t;
 
+EXPORT void engine_destroy(engine_t *e)
+{
+    if (e == NULL) return;
+    novelty_destroy(e->novelty);
+    tempogram_destroy(e->tempogram);
+    tracker_destroy(e->tracker);
+    fx_delay_destroy(e->delay);
+    fx_tremolo_destroy(e->tremolo);
+    free(e);
+}
+
 EXPORT engine_t *engine_create(void)
 {
     const float frame_sec = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ;
@@ -104,8 +115,10 @@ EXPORT engine_t *engine_create(void)
     e->last_phase  = -1.0f;
     e->since_click = -1;
     e->click_wait  = -1;
-    if (!e->novelty || !e->tempogram || !e->tracker || !e->delay || !e->tremolo)
+    if (!e->novelty || !e->tempogram || !e->tracker || !e->delay || !e->tremolo) {
+        engine_destroy(e);
         return NULL;
+    }
     return e;
 }
 

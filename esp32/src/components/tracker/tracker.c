@@ -259,6 +259,11 @@ tracker_t *tracker_create(const tracker_config_t *config)
     return tracker;
 }
 
+void tracker_destroy(tracker_t *tracker)
+{
+    free(tracker);
+}
+
 void tracker_tick(tracker_t *tracker, float novelty, tracker_output_t *out)
 {
     // Add this frame to the last second of novelty, which shows how much is being played

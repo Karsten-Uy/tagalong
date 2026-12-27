@@ -1,6 +1,10 @@
 #pragma once
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   MIDI clock: turns the tracker's beat into 24 ticks per beat, plus Start and Stop.
 
@@ -42,6 +46,13 @@ typedef struct {
 midi_clock_t *midi_clock_create(const midi_clock_config_t *config);
 
 /**
+  Free the clock. Do not use it afterwards.
+
+  @param clock  The clock, or NULL, which does nothing
+ */
+void midi_clock_destroy(midi_clock_t *clock);
+
+/**
   Tell the clock that the phase jumped to a new beat (tracker_update returned true).
   Call before the next midi_clock_tick. The count carries on, so the receiver does
   not go back to the start of its song: the next tick waits until the phase gets
@@ -66,3 +77,7 @@ void midi_clock_relock(midi_clock_t *clock, float phase);
   @param out    Filled with what to send
  */
 void midi_clock_tick(midi_clock_t *clock, const midi_clock_beat_t *beat, midi_clock_output_t *out);
+
+#ifdef __cplusplus
+}
+#endif

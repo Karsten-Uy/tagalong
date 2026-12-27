@@ -3,6 +3,10 @@
 #include <stddef.h>
 #include "esp_err.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   Audio driver settings. Pins are GPIO numbers.
 */
@@ -36,3 +40,7 @@ esp_err_t driver_audio_init(const driver_audio_config_t *config);
   @return ESP_OK, or an error if the block was not fully accepted
  */
 esp_err_t driver_audio_write(const float *block, size_t num_samples);
+
+#ifdef __cplusplus
+}
+#endif

@@ -31,7 +31,6 @@ static float out[MAX_SAMPLES];
 
 // Unity runs this before each test, so every test starts with a new delay and
 // silence. The note is set here, so that a new DELAY_DEFAULT_NOTE breaks no test.
-// The delay is never freed: only its own code can reach its buffer
 void setUp(void)
 {
     delay = fx_delay_create(&config);
@@ -41,7 +40,10 @@ void setUp(void)
     for (int i = 0; i < MAX_SAMPLES; i++) in[i] = 0.0f;
 }
 
-void tearDown(void) {}
+void tearDown(void)
+{
+    fx_delay_destroy(delay);
+}
 
 // Runs in[first] up to in[last - 1], one block at a time
 static void run(int first, int last, int block)
@@ -532,6 +534,7 @@ static void test_buffer_wraps(void)
     const int   whole = (int)time;
     const float frac = time - (float)whole;
 
+    fx_delay_destroy(delay); // the one from setUp
     delay = fx_delay_create(&small);
     TEST_ASSERT_NOT_NULL(delay);
     one_repeat(61.0f, FX_NOTE_WHOLE);

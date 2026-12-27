@@ -1,6 +1,10 @@
 #pragma once
 #include <math.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   Maths that more than one component needs. Header-only. Only add something here
   once a second component needs it; tuned numbers stay in each component.
@@ -40,3 +44,7 @@ static inline float dsp_wrap_phase(float phase)
     phase -= floorf(phase);
     return phase < 1.0f ? phase : 0.0f; // a tiny negative phase rounds up to 1
 }
+
+#ifdef __cplusplus
+}
+#endif

@@ -2,6 +2,10 @@
 #include <stdbool.h>
 #include "esp_err.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   MIDI over USB: the board shows up on a computer as a MIDI device. It uses the native
   USB port, not the one for flashing and logs.
@@ -46,3 +50,7 @@ esp_err_t driver_midi_send(driver_midi_message_t message, float delay_sec);
   @return true if a computer has recognised the board as a MIDI device
  */
 bool driver_midi_is_connected(void);
+
+#ifdef __cplusplus
+}
+#endif

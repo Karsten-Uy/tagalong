@@ -10,7 +10,6 @@ the board. From esp32/:
 #include "tempogram.h"
 #include "unity.h"
 #include <math.h>
-#include <stdlib.h>
 
 // The real settings
 #define FRAME_SEC     (256.0f / 44100.0f)
@@ -38,7 +37,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    free(tempogram);
+    tempogram_destroy(tempogram);
 }
 
 static double beats_at(double at_frame, double bpm)

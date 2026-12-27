@@ -2,6 +2,10 @@
 #include <stdbool.h>
 #include "fx_note.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   Tremolo: turns the volume down and up again, once per note, loudest on the beat.
 
@@ -24,6 +28,13 @@ typedef struct {
   @return The tremolo, or NULL if the settings are invalid or memory ran out
  */
 fx_tremolo_t *fx_tremolo_create(const fx_tremolo_config_t *config);
+
+/**
+  Free the tremolo. Do not use it afterwards.
+
+  @param tremolo  The tremolo, or NULL, which does nothing
+ */
+void fx_tremolo_destroy(fx_tremolo_t *tremolo);
 
 /**
   Start again on a beat, at full volume. Keeps the settings.
@@ -75,3 +86,7 @@ void fx_tremolo_set_enabled(fx_tremolo_t *tremolo, bool enabled);
   @param num_samples  Number of samples, any amount
  */
 void fx_tremolo_process(fx_tremolo_t *tremolo, const float *in, float *out, int num_samples);
+
+#ifdef __cplusplus
+}
+#endif

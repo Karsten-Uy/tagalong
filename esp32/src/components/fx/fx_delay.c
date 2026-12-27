@@ -164,6 +164,13 @@ fx_delay_t *fx_delay_create(const fx_delay_config_t *config)
     return delay;
 }
 
+void fx_delay_destroy(fx_delay_t *delay)
+{
+    if (delay == NULL) return;
+    free(delay->buffer);
+    free(delay);
+}
+
 void fx_delay_reset(fx_delay_t *delay)
 {
     // Clear the buffer and go back to its start. sizeof(delay->buffer) is only the

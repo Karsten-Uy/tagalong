@@ -2,6 +2,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   Beat tracker: follows the beat of the music and keeps time between measurements.
 
@@ -51,6 +55,13 @@ typedef struct {
 tracker_t *tracker_create(const tracker_config_t *config);
 
 /**
+  Free the tracker. Do not use it afterwards.
+
+  @param tracker  The tracker, or NULL, which does nothing
+ */
+void tracker_destroy(tracker_t *tracker);
+
+/**
   Advance the beat by one frame. Call once for every novelty value.
 
   @param tracker  The tracker
@@ -69,3 +80,7 @@ void tracker_tick(tracker_t *tracker, float novelty, tracker_output_t *out);
   @return true if the phase jumped to a new beat instead of being nudged
  */
 bool tracker_update(tracker_t *tracker, const tracker_measurement_t *meas, tracker_output_t *out);
+
+#ifdef __cplusplus
+}
+#endif

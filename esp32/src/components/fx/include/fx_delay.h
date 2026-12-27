@@ -2,6 +2,10 @@
 #include <stdbool.h>
 #include "fx_note.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   Delay: repeats the sound, with the time between repeats set by the tempo.
 
@@ -24,6 +28,13 @@ typedef struct {
   @return The delay, or NULL if the settings are invalid or memory ran out
  */
 fx_delay_t *fx_delay_create(const fx_delay_config_t *config);
+
+/**
+  Free the delay. Do not use it afterwards.
+
+  @param delay  The delay, or NULL, which does nothing
+ */
+void fx_delay_destroy(fx_delay_t *delay);
 
 /**
   Forget all past audio, and jump straight to the current settings. Clears a lot
@@ -74,3 +85,7 @@ void fx_delay_set_enabled(fx_delay_t *delay, bool enabled);
   @param num_samples  Number of samples, any amount
  */
 void fx_delay_process(fx_delay_t *delay, const float *in, float *out, int num_samples);
+
+#ifdef __cplusplus
+}
+#endif

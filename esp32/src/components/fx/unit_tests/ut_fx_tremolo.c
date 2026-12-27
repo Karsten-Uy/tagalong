@@ -10,7 +10,6 @@ computer, not the board. From esp32/:
 #include "fx_tremolo.h"
 #include "unity.h"
 #include <math.h>
-#include <stdlib.h>
 
 #define SAMPLE_RATE_HZ 44100
 #define BLOCK          128
@@ -36,7 +35,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    free(tremolo); // one block of memory, from calloc
+    fx_tremolo_destroy(tremolo);
 }
 
 // One sample of the volume: with an input of 1, the output is the volume

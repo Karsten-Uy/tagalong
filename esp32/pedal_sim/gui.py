@@ -81,13 +81,17 @@ class Engine:
         self.lib.engine_create.restype = ctypes.c_void_p
         self.lib.engine_process.argtypes = [ctypes.c_void_p, ctypes.POINTER(Controls), ctypes.c_void_p,
                                             ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(Status)]
+        self.lib.engine_destroy.argtypes = [ctypes.c_void_p]
+        self.lib.engine_destroy.restype = None
+        self.handle = None
         self.power_cycle()
 
     def power_cycle(self):
-        """Starts again. The old one stays in memory, because the components cannot be freed yet."""
+        """Starts again. The audio must be stopped, because this frees the old one."""
         handle = self.lib.engine_create()
         if not handle:
             sys.exit("The engine refused the settings in app_config.h")
+        self.lib.engine_destroy(self.handle)
         self.status = Status()
         self.handle = handle
 

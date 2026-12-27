@@ -3,7 +3,7 @@
 # Hardware
 
 ```
-guitar → TL081 op-amp → PCM1808 ──I2S──► ESP32-S3 ──I2S──► PCM5102 → out
+guitar → LM358P op-amp → PCM1808 ──I2S──► ESP32-S3 ──I2S──► PCM5102 → out
          buffer/gain     ADC              runs your code      DAC
                                              └──USB──► MIDI clock to DAW
 ```

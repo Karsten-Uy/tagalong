@@ -10,7 +10,6 @@ functions only. They run on a computer, not the board. From esp32/:
 #include "tracker.h"
 #include "unity.h"
 #include <math.h>
-#include <stdlib.h>
 
 // The real settings
 #define FRAME_SEC     (256.0f / 44100.0f)
@@ -63,7 +62,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    free(tracker); // one block of memory, from calloc
+    tracker_destroy(tracker);
 }
 
 static void play_frame(void)

@@ -157,6 +157,11 @@ novelty_t *novelty_create(const novelty_config_t *config)
     return novelty;
 }
 
+void novelty_destroy(novelty_t *novelty)
+{
+    free(novelty);
+}
+
 bool novelty_process(novelty_t *novelty, const float *samples, int num_samples, float *value)
 {
     // Blocks must fill the window exactly, so use a size that divides into the hop

@@ -129,6 +129,11 @@ tempogram_t *tempogram_create(const tempogram_config_t *config)
     return tempogram;
 }
 
+void tempogram_destroy(tempogram_t *tempogram)
+{
+    free(tempogram);
+}
+
 bool tempogram_process(tempogram_t *tempogram, float novelty, tempogram_measurement_t *meas)
 {
     // Add this frame to the window

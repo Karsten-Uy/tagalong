@@ -2,6 +2,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   Tempogram: measures the tempo of the last 8 s of novelty, and where the beat
   was. It only measures; the tracker turns the measurements into a steady beat.
@@ -37,6 +41,13 @@ typedef struct {
 tempogram_t *tempogram_create(const tempogram_config_t *config);
 
 /**
+  Free the tempogram. Do not use it afterwards.
+
+  @param tempogram  The tempogram, or NULL, which does nothing
+ */
+void tempogram_destroy(tempogram_t *tempogram);
+
+/**
   Add one frame. Call once for every novelty value. The first measurement comes
   after 8 s, and then there is one every update_frames.
 
@@ -58,3 +69,7 @@ bool tempogram_process(tempogram_t *tempogram, float novelty, tempogram_measurem
   @param tempogram  The tempogram
  */
 void tempogram_reset(tempogram_t *tempogram);
+
+#ifdef __cplusplus
+}
+#endif

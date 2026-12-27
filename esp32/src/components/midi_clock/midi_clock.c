@@ -51,6 +51,11 @@ midi_clock_t *midi_clock_create(const midi_clock_config_t *config)
     return midi_clock;
 }
 
+void midi_clock_destroy(midi_clock_t *clock)
+{
+    free(clock);
+}
+
 void midi_clock_relock(midi_clock_t *clock, float phase)
 {
     if (!clock->running) return;

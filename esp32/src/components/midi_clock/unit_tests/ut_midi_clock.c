@@ -44,7 +44,7 @@ void setUp(void)
     frame = ticks = starts = stops = beats = 0;
 }
 
-void tearDown(void) { free(midi); }
+void tearDown(void) { midi_clock_destroy(midi); }
 
 /**
   Check a time in seconds. Compares the difference, because Unity only has float here, and

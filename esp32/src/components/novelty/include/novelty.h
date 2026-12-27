@@ -1,6 +1,10 @@
 #pragma once
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
   Novelty: how much new sound has just started. Takes audio in, and gives one
   value per frame: high when a note or drum hit starts, near 0 otherwise.
@@ -24,6 +28,13 @@ typedef struct {
 novelty_t *novelty_create(const novelty_config_t *config);
 
 /**
+  Free the novelty detector. Do not use it afterwards.
+
+  @param novelty  The novelty detector, or NULL, which does nothing
+ */
+void novelty_destroy(novelty_t *novelty);
+
+/**
   Add the next block of audio. A block can be smaller than a hop, so most calls
   may not give a value. The first one comes once a whole window has been filled.
 
@@ -34,3 +45,7 @@ novelty_t *novelty_create(const novelty_config_t *config);
   @return true if there is a new value
  */
 bool novelty_process(novelty_t *novelty, const float *samples, int num_samples, float *value);
+
+#ifdef __cplusplus
+}
+#endif

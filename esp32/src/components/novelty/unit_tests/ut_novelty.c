@@ -10,7 +10,6 @@ functions only. They run on a computer, not the board. From esp32/:
 #include "novelty.h"
 #include "unity.h"
 #include <math.h>
-#include <stdlib.h>
 
 // The real settings. The window is 4 hops long
 #define SAMPLE_RATE_HZ 44100
@@ -37,7 +36,7 @@ void setUp(void)
 
 void tearDown(void)
 {
-    free(novelty); // one block of memory, from calloc
+    novelty_destroy(novelty);
 }
 
 // Runs the start of audio, enough for this many frames, and fills in values

@@ -1,11 +1,13 @@
 #pragma once
+#include <assert.h> // static_assert, in C and in C++
 
 /*
   Settings for this device: pins, rates and task setup.
 
-  Only files in main/ include this. Pass values to components through their
-  config structs. Values that several components share (STFT hop, tempo range,
-  ...) go here too. Constants that only one component uses belong in it.
+  Only files in main/, pedal_sim and the plugin include this. Pass values to
+  components through their config structs. Values that several components share
+  (STFT hop, tempo range, ...) go here too. Constants that only one component
+  uses belong in it.
 */
 
 // ---- driver_audio -----------------------------------------------------------
@@ -27,6 +29,27 @@
 #define TRACKER_ON_LEVEL        20.0f  // notebook value; retune with the real input
 
 // ---- driver_controls --------------------------------------------------------
+// The pots and the small buttons must be on ADC1: GPIO 1 to 10
+#define CONTROLS_PIN_MIX          4
+#define CONTROLS_PIN_REPEATS      5
+#define CONTROLS_PIN_DEPTH        6
+#define CONTROLS_PIN_NOTE         7
+#define CONTROLS_PIN_BUTTONS      8    // all five small buttons
+
+#define CONTROLS_PIN_SW_DELAY     10
+#define CONTROLS_PIN_SW_TREMOLO   11
+#define CONTROLS_PIN_SW_TAP       12
+#define CONTROLS_PIN_SW_CLICK     13
+
+#define CONTROLS_PIN_LED_DELAY    42
+#define CONTROLS_PIN_LED_TREMOLO  41
+#define CONTROLS_PIN_LED_BEAT     40
+#define CONTROLS_PIN_LED_LOCKED   39
+#define CONTROLS_PIN_LED_HOLD     38
+#define CONTROLS_PIN_LED_SLOWER   47
+#define CONTROLS_PIN_LED_FASTER   1
+
+#define CONTROLS_POT_FULL_MV      3050 // a pot turned fully right; measure yours
 
 // ---- driver_midi ------------------------------------------------------------
 #define MIDI_DEVICE_NAME        "autoMD"
@@ -52,5 +75,5 @@
 #define LINK_FRAMES             64   // novelty to tempogram: 372 ms
 
 // ---- Asserts ----------------------------------------------------------------
-_Static_assert(STFT_HOP_SAMPLES % AUDIO_BLOCK_SAMPLES == 0,
-               "the STFT hop must be a whole number of audio blocks");
+static_assert(STFT_HOP_SAMPLES % AUDIO_BLOCK_SAMPLES == 0,
+              "the STFT hop must be a whole number of audio blocks");

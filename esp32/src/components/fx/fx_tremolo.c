@@ -77,6 +77,11 @@ fx_tremolo_t *fx_tremolo_create(const fx_tremolo_config_t *config)
     return tremolo;
 }
 
+void fx_tremolo_destroy(fx_tremolo_t *tremolo)
+{
+    free(tremolo);
+}
+
 void fx_tremolo_reset(fx_tremolo_t *tremolo)
 {
     tremolo->beat_pos = 0.0f;

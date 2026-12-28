@@ -53,7 +53,7 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 | The exact tempo is read between bins | Bins are 1 bpm apart, but clicks at 93.5 bpm should give 93.5 |
 | The phase uses the tempo of the bin, not the exact one | It was measured against that bin's wave, so it has to be moved to the centre of the window at the same tempo |
 | Results describe the centre of the window, not now | The window fades out at both ends, so that is what it really measures. The tracker moves it forward to now |
-| A reset empties the window, so there are no measurements until it is full again (8 s) | With only a few beats in the window, several tempos fit almost equally well, and the peak chooser then holds on to a wrong one. On 10 recordings the first lock was right 86% of the time instead of 71%, and the time spent at a wrong tempo fell from 3.6 s to 0.7 s. The cost: the beat comes back about 4 to 5 s later |
+| A reset empties the window, so there are no measurements until it is full again (5 s) | With only a few beats in the window, several tempos fit almost equally well, and the peak chooser then holds on to a wrong one. On 10 recordings the first lock was right 86% of the time instead of 71%, and the time spent at a wrong tempo fell from 3.6 s to 0.7 s. The cost: the beat comes back about 4 to 5 s later |
 | Rounding uses `lrintf`, not `lroundf` | Half of an odd tempo falls exactly between two bins. `lrintf` and Python's `round` both choose the even one |
 | In silence, scores are 0 instead of divided by the highest value | That value is 0, and 0 / 0 gives NaN |
 | It has its own measurement struct, with the same fields as the tracker's | Neither component then depends on the other. `main/` copies one to the other |

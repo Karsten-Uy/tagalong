@@ -7,8 +7,8 @@
 */
 
 // Window
-#define WINDOW_SEC         8.0f
-#define WINDOW_MAX_FRAMES  1536   // room for WINDOW_SEC; 1378 are used
+#define WINDOW_SEC         5.0f
+#define WINDOW_MAX_FRAMES  1536   // room for WINDOW_SEC; 861 are used
 
 // Tempo grid
 #define TEMPO_STEP_BPM     1.0f
@@ -18,7 +18,7 @@
 #define ACF_MAX_LAGS       256    // 128 are used
 
 // Bias: tempos near the centre are more likely
-#define BIAS_CENTRE_BPM    100.0f
+#define BIAS_CENTRE_BPM    100.0f // until tempogram_set_hint
 #define BIAS_WIDTH_OCTAVES 0.5f
 
 // Choosing a peak

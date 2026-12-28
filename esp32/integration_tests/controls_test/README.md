@@ -36,7 +36,7 @@ turn every pot from one end to the other.
 - At the start, the LEDs light one at a time for a second, in the order of the log.
 - Each press prints one `down` and one `up`, and the press count is right after 20 presses.
 - A footswitch lights an LED while it is down: Delay, Tremolo, Hold (for Tap / Hold) and
-  Locked (for Click).
+  Click.
 - Each pot goes from 0.00 to 1.00, up when turned right, and does not print while nobody
   touches it. The Beat LED gets brighter with Mix.
 - Each small button prints its own name, then `none`, and never another button's name.

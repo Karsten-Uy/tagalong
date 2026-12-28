@@ -14,7 +14,7 @@ the board. From esp32/:
 // The real settings
 #define FRAME_SEC     (256.0f / 44100.0f)
 #define UPDATE_FRAMES 64
-#define WIN_FRAMES    1378 // 8 s
+#define WIN_FRAMES    861 // 5 s
 
 static const tempogram_config_t config = {
     .frame_sec     = FRAME_SEC,
@@ -81,7 +81,7 @@ static void test_bad_settings(void)
 {
     TEST_ASSERT_NULL(tempogram_create(NULL));
 
-    const float bad_frame_sec[] = {0.0f, -1.0f, NAN, 0.005f, 100.0f}; // 0.005: window too long
+    const float bad_frame_sec[] = {0.0f, -1.0f, NAN, 0.003f, 100.0f}; // 0.003: window too long
     for (int i = 0; i < 5; i++) {
         tempogram_config_t bad = config;
         bad.frame_sec = bad_frame_sec[i];
@@ -113,7 +113,7 @@ static void test_bad_settings(void)
                    alone when there is no measurement
   Out of scope:    What is measured
   Stimulus:        2000 frames of silence
-  Pass conditions: The first on frame 1377, then one every 64 frames
+  Pass conditions: The first on frame 860, then one every 64 frames
 */
 static void test_timing(void)
 {
@@ -122,7 +122,7 @@ static void test_timing(void)
         bool expected = frame >= WIN_FRAMES - 1 && (frame - (WIN_FRAMES - 1)) % UPDATE_FRAMES == 0;
         TEST_ASSERT_EQUAL(expected, tempogram_process(tempogram, 0.0f, &meas));
         TEST_ASSERT_EQUAL_UINT32(expected ? frame : 12345, meas.newest_frame);
-        if (expected) TEST_ASSERT_TRUE(meas.centre_age_frames == 688.5f);
+        if (expected) TEST_ASSERT_TRUE(meas.centre_age_frames == 430.0f);
     }
 }
 
@@ -151,7 +151,7 @@ static void test_tempo_and_phase(void)
             TEST_ASSERT_FLOAT_WITHIN(0.003f, 0.0f, (float)(off - round(off)));
             TEST_ASSERT_TRUE(meas.centre_phase >= 0.0f && meas.centre_phase < 1.0f);
         }
-        TEST_ASSERT_EQUAL(33, count);
+        TEST_ASSERT_EQUAL(41, count);
     }
 }
 
@@ -198,16 +198,16 @@ static void test_both_are_used(void)
   In scope:        Emptying the window, and waiting until it is full again
   Out of scope:    When to call it (the tracker's state), and resetting the hold
                    (ut_tempogram_peak)
-  Stimulus:        20 s at 100 bpm, a reset, then 7.9 s and another 3 s at 131. Then the same
-                   with 3 s at 131 and no reset
-  Pass conditions: With the reset, nothing for 7.9 s. Then 131, with 7 to 9 measurements in
+  Stimulus:        20 s at 100 bpm, a reset, then 4.9 s and another 3 s at 131. Then the same
+                   with 1 s at 131 and no reset
+  Pass conditions: With the reset, nothing for 4.9 s. Then 131, with 7 to 9 measurements in
                    3 s. 100 without
 */
 static void test_reset(void)
 {
     play(pulses, 100.0, 20.0f);
     tempogram_reset(tempogram);
-    TEST_ASSERT_EQUAL(0, play(pulses, 131.0, 7.9f));
+    TEST_ASSERT_EQUAL(0, play(pulses, 131.0, 4.9f));
     int count = play(pulses, 131.0, 3.0f);
     TEST_ASSERT_TRUE(count >= 7 && count <= 9);
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 131.0f, meas.bpm);
@@ -215,7 +215,7 @@ static void test_reset(void)
     tearDown();
     setUp();
     play(pulses, 100.0, 20.0f);
-    play(pulses, 131.0, 3.0f);
+    play(pulses, 131.0, 1.0f);
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 100.0f, meas.bpm);
 }
 
@@ -237,6 +237,40 @@ static void test_silence(void)
     TEST_ASSERT_FLOAT_WITHIN(0.1f, 100.0f, meas.bpm);
 }
 
+// Novelty with a peak on every beat, and a weaker one halfway: 90 or 180 bpm, both are fair
+static float strums(double bpm)
+{
+    float on_beat = pulses(bpm);
+    double beats  = beats_at(frame, bpm) + 0.5;
+    double sec    = (beats - round(beats)) * 60.0 / bpm;
+    return on_beat + (float)(8.0 * exp(-0.5 * pow(sec / 0.01, 2.0)));
+}
+
+/*
+  Overview:        A hint decides between two tempos that both fit.
+  In scope:        No hint, a hint that is a little off, a hint while it is steady at the other
+                   tempo, and taking the hint away
+  Out of scope:    The value for each tempo (ut_tempogram_peak)
+  Stimulus:        Strums that fit both 90 and 180 bpm, with hints of 165, 200, 85 and 0
+  Pass conditions: 90 without a hint, 180 with 165 and 200, and 90 with 85 and 0. Always on the
+                   next measurement, because what was played is kept
+*/
+static void test_hint(void)
+{
+    play(strums, 90.0, 10.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 90.0f, meas.bpm);
+
+    const float hints[]  = {165.0f, 85.0f, 200.0f, 0.0f};
+    const float wanted[] = {180.0f, 90.0f, 180.0f, 90.0f};
+    for (int i = 0; i < 4; i++) {
+        tempogram_set_hint(tempogram, hints[i]);
+        TEST_ASSERT_EQUAL(1, play(strums, 90.0, 0.375f));
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, wanted[i], meas.bpm);
+        play(strums, 90.0, 5.0f);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, wanted[i], meas.bpm);
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -247,5 +281,6 @@ int main(void)
     RUN_TEST(test_both_are_used);
     RUN_TEST(test_reset);
     RUN_TEST(test_silence);
+    RUN_TEST(test_hint);
     return UNITY_END();
 }

@@ -25,6 +25,14 @@ typedef struct {
 void tempogram_peak_init(tempogram_peak_t *peak, const tempogram_grid_t *grid);
 
 /**
+  Prefer tempos near another one, and forget the last choice.
+
+  @param peak        The peak chooser
+  @param centre_bpm  The most likely tempo, above 0
+ */
+void tempogram_peak_set_centre(tempogram_peak_t *peak, float centre_bpm);
+
+/**
   Forget the last choice, so that the next one is free.
 
   @param peak  The peak chooser

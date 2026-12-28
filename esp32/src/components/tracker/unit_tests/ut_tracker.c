@@ -14,7 +14,7 @@ functions only. They run on a computer, not the board. From esp32/:
 // The real settings
 #define FRAME_SEC     (256.0f / 44100.0f)
 #define UPDATE_FRAMES 64
-#define CENTRE_AGE    688.5f // half of the 8 s tempogram window
+#define CENTRE_AGE    430.0f // half of the 5 s tempogram window
 
 static const tracker_config_t config = {
     .frame_sec = FRAME_SEC,
@@ -223,7 +223,7 @@ static void test_late_measurement_locks_on_beat(void)
   Stimulus:        A lock 0.1 cycles ahead of the band, then 40 s of playing
   Pass conditions: Ends within 0.02 cycles and 0.5 bpm, without another lock. No
                    frame moves the phase by more than 0.001 cycles extra; the
-                   whole first correction is 0.01
+                   whole first correction is 0.015
 */
 static void test_small_error_steered_out(void)
 {
@@ -301,6 +301,51 @@ static void test_tempo_change_relocks(void)
 }
 
 /*
+  Overview:        A drum fill does not move the beat.
+  In scope:        Holding on while our beat still lands on the hits
+  Out of scope:    A real change to a nearby tempo (test_near_tempo_change_relocks)
+  Stimulus:        15 s measured 6% too slow, then 15 s 8% too fast, while the band
+                   stays at 100 bpm
+  Pass conditions: No lock, still at 100 bpm, and within 0.02 cycles of the band
+*/
+static void test_fill_holds_the_beat(void)
+{
+    const float wrong_bpm[] = {94.0f, 108.0f};
+    play_until_locked();
+    play(10.0f);
+    for (int k = 0; k < 2; k++) {
+        band.meas_bpm = wrong_bpm[k];
+        play(15.0f);
+        TEST_ASSERT_EQUAL(0, locks);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, 100.0f, out.bpm);
+        TEST_ASSERT_FLOAT_WITHIN(0.02f, 0.0f, phase_ahead());
+    }
+}
+
+/*
+  Overview:        A real change to a nearby tempo is still followed.
+  In scope:        Letting go once our beat no longer lands on the hits
+  Out of scope:    A fill (test_fill_holds_the_beat)
+  Stimulus:        100 bpm, then a sudden 107 bpm, and the same with 93 bpm
+  Pass conditions: Within 1 bpm of the new tempo and 0.1 cycles of the band 15 s
+                   after each change
+*/
+static void test_near_tempo_change_relocks(void)
+{
+    const float new_bpm[] = {107.0f, 93.0f};
+    for (int k = 0; k < 2; k++) {
+        band.bpm = 100.0f;
+        tracker_reset(tracker);
+        play_until_locked();
+        play(10.0f);
+        band.bpm = new_bpm[k];
+        play(15.0f);
+        TEST_ASSERT_FLOAT_WITHIN(1.0f, new_bpm[k], out.bpm);
+        TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.0f, phase_ahead());
+    }
+}
+
+/*
   Overview:        Wrong tempos only count towards a re-lock when in a row.
   In scope:        An accepted measurement clearing the rejected ones
   Out of scope:    10 in a row (test_tempo_change_relocks)
@@ -366,6 +411,35 @@ static void test_stop_coasts_then_stops(void)
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 90.0f, out.bpm);
 }
 
+/*
+  Overview:        After a reset, the tracker finds a new beat, even at double the old tempo.
+  In scope:        tracker_reset: letting go, no beats meanwhile, and a quick new lock
+  Out of scope:    Forgetting what was played (tempogram_reset)
+  Stimulus:        Locked at 100 bpm while the band plays 200, which is ignored as a multiple.
+                   Then a reset
+  Pass conditions: Not active right after it, but still PLAYING. Locks on the 4th measurement,
+                   at 200 bpm
+*/
+static void test_reset(void)
+{
+    band.bpm = 200.0f;
+    band.meas_bpm = 100.0f;
+    play_until_locked();
+    band.meas_bpm = 0.0f;
+    play(10.0f);
+    TEST_ASSERT_EQUAL(0, locks);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 100.0f, out.bpm);
+
+    tracker_reset(tracker);
+    play_frame();
+    TEST_ASSERT_FALSE(out.active);
+    TEST_ASSERT_EQUAL(TRACKER_PLAYING, out.state);
+    play_until_locked();
+    TEST_ASSERT_EQUAL(0, beats);
+    TEST_ASSERT_TRUE(measurements <= 4);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 200.0f, out.bpm);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -378,7 +452,10 @@ int main(void)
     RUN_TEST(test_beat_count);
     RUN_TEST(test_multiples_ignored);
     RUN_TEST(test_tempo_change_relocks);
+    RUN_TEST(test_fill_holds_the_beat);
+    RUN_TEST(test_near_tempo_change_relocks);
     RUN_TEST(test_rejects_must_be_in_a_row);
     RUN_TEST(test_stop_coasts_then_stops);
+    RUN_TEST(test_reset);
     return UNITY_END();
 }

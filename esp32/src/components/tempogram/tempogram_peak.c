@@ -229,14 +229,20 @@ void tempogram_peak_init(tempogram_peak_t *peak, const tempogram_grid_t *grid)
 {
     // Prepare data structure
     peak->grid = *grid;
+    tempogram_peak_set_centre(peak, BIAS_CENTRE_BPM);
+}
+
+void tempogram_peak_set_centre(tempogram_peak_t *peak, float centre_bpm)
+{
+    // The hold would keep the old tempo, even if it is now much less likely
     tempogram_peak_reset(peak);
 
     // For each bin, assign a bias based on how many octaves its tempo is from
-    // BIAS_CENTRE_BPM: 1 at the centre, falling towards 0 on both sides. This
+    // the centre: 1 at the centre, falling towards 0 on both sides. This
     // helps prevent half-time and double-time beats from dominating
-    for (int i = 0; i < grid->bins; i++) {
-        float bpm      = tempogram_grid_bpm(grid, i);
-        float octaves  = log2f(bpm / BIAS_CENTRE_BPM);
+    for (int i = 0; i < peak->grid.bins; i++) {
+        float bpm      = tempogram_grid_bpm(&peak->grid, i);
+        float octaves  = log2f(bpm / centre_bpm);
         float distance = octaves / BIAS_WIDTH_OCTAVES;
         peak->bias[i]  = expf(-distance * distance);
     }

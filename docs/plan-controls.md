@@ -14,8 +14,8 @@ Moves what `make esp32/pedal_sim` does onto the board.
 
 | Piece | Kind | Job | From the simulator |
 |---|---|---|---|
-| `beat_clock` | component, plain C | Chooses the tempo: tracked, held, or starting. Keeps the beat going when there is nothing to follow | `own`, `own_phase` and `tap_count` in engine.c |
-| `click` | component, plain C | Makes the click and adds it to the sound | `run_clock` in engine.c |
+| `beat_clock` | component, plain C | Chooses the tempo: tracked, held, or starting. Keeps the beat going when there is nothing to follow | engine.c uses this component |
+| `click` | component, plain C | Makes the click and adds it to the sound | `make_click` in engine.c |
 | `controls` | component, plain C | What the knobs, switches and lights mean | controls.py |
 | `driver_control` | driver | Reads the pots, switches and small buttons; sets the LEDs | the window |
 | `driver_display` | driver | Writes 4 characters to the TM1637 | the window |
@@ -33,7 +33,7 @@ Moves what `make esp32/pedal_sim` does onto the board.
  audio task ──peak (atomic)──> controls task
 ```
 
-**The beat clock runs in the novelty task, not in the audio task as in engine.c.** The MIDI
+**The beat clock runs in the novelty task, not in the audio task.** The MIDI
 clock is already there, so it can follow a held tempo too, and the effects read one beat from
 one place, as they do now.
 
@@ -86,11 +86,10 @@ Called once per frame, right after `tracker_tick`.
 - Copying the tracked phase while following is what lets Hold carry on without a jump.
 - After `tracker_update` corrects the beat, pass that correction on, but only while following.
 - When the beat jumps (a tap, or the tracker taking over), call `midi_clock_relock`.
-- A `float` is accurate enough here. engine.c needs a `double` because it adds a tiny step at
-  every sample; this adds a larger one, once per frame.
+- A `float` is accurate enough: at most 0.01 beats off after 10 minutes (`test_keeps_time`).
 
-**Done when** the unit tests pass, and `engine.c` uses this component instead of its own copy,
-so the simulator plays the firmware's code. (Add the folder to `names` in `gui.py`.)
+**Done:** the unit tests pass, and `engine.c` uses this component instead of its own copy, so
+the simulator plays the firmware's code. Connecting it to `task_novelty.c` is part of step 4.
 
 ### 3. `controls`
 
@@ -119,6 +118,8 @@ and the three dropped / failed counts in the log stay 0.
 
 ### 5. `click`
 
+- Only click while `held || following`, the same rule as for the MIDI clock. At the starting tempo
+  it stays silent, even when it is on.
 - On a new frame with a beat in it, work out from the phase how long ago the beat was, and start
   the click a fixed time after it. A fixed delay keeps the clicks even, as in `midi_clock`.
 - Make the click once at start-up into an array and play it back. `expf` and `sinf` for every

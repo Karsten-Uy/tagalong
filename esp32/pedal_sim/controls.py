@@ -11,7 +11,8 @@ NOTE_OVERLAP = 0.02     # how far past a border the Note knob must go before it 
 
 TAP_TIMEOUT_SEC = 1.5   # a longer gap starts a new count
 TAP_MIN_SEC = 0.2       # a shorter one is the switch bouncing
-HOLD_PRESS_SEC = 1.0    # keeping Tap / Hold down this long holds the tempo, or follows again
+HOLD_PRESS_SEC = 1.0    # keeping Tap / Hold down this long holds the tempo, or follows again.
+                        # Keeping Click down this long listens again
 TAP_MAX_COUNT = 5       # taps to average over
 TAP_RATIO_TOL = 0.06    # how close to half or double the tracked tempo counts as correcting it
 PEAK_HOLD_SEC = 2.0     # how long the input level keeps showing the loudest peak
@@ -62,6 +63,9 @@ class Tempo:
     sets the tempo and holds it; keeping the last tap down then lets go of it again. One tap
     does nothing.
 
+    hint is the last tempo the player set, by tapping or with the buttons: the tracker prefers
+    tempos near it. 0 = none yet.
+
     Times are in seconds, from any clock. tracked_bpm is None when there is no beat.
     """
 
@@ -69,6 +73,7 @@ class Tempo:
         self.held = False
         self.bpm = 0.0
         self.start_bpm = float(BPM_START)
+        self.hint = 0.0
         self.taps = []
         self.down_since = None  # while the switch is down and may become a hold
 
@@ -87,7 +92,7 @@ class Tempo:
         for ratio in (0.5, 2.0):
             if tracked_bpm and abs(bpm / (tracked_bpm * ratio) - 1) < TAP_RATIO_TOL:
                 bpm = tracked_bpm * ratio  # more exact than a foot
-        self.held, self.bpm = True, bpm
+        self.held, self.bpm, self.hint = True, bpm, bpm
         return True
 
     def release(self):
@@ -111,16 +116,46 @@ class Tempo:
         """
         bpm = self.bpm if self.held else tracked_bpm or self.start_bpm
         bpm = float(min(BPM_MAX, max(BPM_MIN, round(bpm) + step)))
-        self.taps = []
+        self.taps, self.hint = [], bpm
         if self.held or tracked_bpm:
             self.held, self.bpm = True, bpm
         else:
             self.start_bpm = bpm
 
+    def listen_again(self):
+        """Click was kept down: forget the tempo, but not the hint."""
+        self.held, self.taps, self.down_since = False, [], None
+        self.start_bpm = self.hint or self.start_bpm
+
     def update(self, tracked_bpm):
         """Call often: remembers the tempo, to carry on from if the beat is lost."""
         if self.held or tracked_bpm:
             self.start_bpm = self.bpm if self.held else tracked_bpm
+
+
+class HoldSwitch:
+    """The Click switch: a short press does one thing, and keeping it down another.
+
+    A short press only counts when it comes up, because until then it could still become a long one.
+    """
+
+    def __init__(self):
+        self.down_since = None
+
+    def press(self, now):
+        self.down_since = now
+
+    def release(self):
+        """Returns True if it was a short press."""
+        short, self.down_since = self.down_since is not None, None
+        return short
+
+    def check_hold(self, now):
+        """Call often. Returns True once, when it has been down long enough."""
+        if self.down_since is None or now - self.down_since < HOLD_PRESS_SEC:
+            return False
+        self.down_since = None
+        return True
 
 
 class RepeatButton:
@@ -210,11 +245,12 @@ def locked(active, state):
     return bool(active and state == PLAYING)
 
 
-def beat_light(now, held, running, state, phase, bpm):
-    """Brightness 0 to 1: flashes on the beat, dimmer when it may be lost, breathes while listening."""
-    if running:
-        flash = math.exp(-(phase % 1.0) * 60 / bpm / 0.08)
-        return flash if held or state == PLAYING else 0.35 * flash
-    if state == SILENT:
+def beat_light(held, running, state, phase, bpm):
+    """Brightness 0 to 1: flashes on the beat, dimmer when it may be lost. Off until there is a real tempo.
+
+    running: the tempo is tracked or held, not just the starting one.
+    """
+    if not running:
         return 0.0
-    return 0.15 + 0.15 * math.sin(2 * math.pi * now / 2.5)
+    flash = math.exp(-(phase % 1.0) * 60 / bpm / 0.08)
+    return flash if held or state == PLAYING else 0.35 * flash

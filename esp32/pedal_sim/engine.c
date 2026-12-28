@@ -3,12 +3,12 @@
 The pedal's audio path on a computer: the components the board runs, with the same settings,
 called one after another instead of from FreeRTOS tasks. gui.py builds this as a DLL.
 
-What the firmware does not have yet is prototyped here: a tempo to use without a beat, the held
-tempo, and the click.
+What the firmware does not have yet is prototyped here: the click.
 
 */
 
 #include "app_config.h"
+#include "beat_clock.h"
 #include "dsp_math.h"
 #include "fx_delay.h"
 #include "fx_tremolo.h"
@@ -21,6 +21,8 @@ tempo, and the click.
 #include <string.h>
 
 #define EXPORT __declspec(dllexport)
+
+#define HINT_TOL        0.1f // a tracked tempo further than this from a new hint is wrong
 
 #define CLICK_FREQ_HZ   1000.0f
 #define CLICK_TAU_SEC   0.01f
@@ -41,6 +43,8 @@ typedef struct {
     float   start_bpm;      // used while there is no beat and nothing is held
     float   tap_phase;      // where in the beat our own clock should be, when tap_count changes
     int32_t tap_count;
+    float   hint_bpm;       // the last tempo the player set, or 0. Tempos near it are preferred
+    int32_t reset_count;    // one higher each time the player asks to listen again
 } controls_t;
 
 // Same order as Status in gui.py
@@ -57,18 +61,20 @@ typedef struct {
     novelty_t       *novelty;
     tempogram_t     *tempogram;
     tracker_t       *tracker;
-    tracker_output_t beat;
+    tracker_output_t tracked;
     uint32_t         frames;
-    float            last_phase;
+    float            hint_bpm;    // the last ones we acted on
+    int32_t          reset_count;
 
-    double  own_phase; // of our own clock, for a held or starting tempo. A float drifts by 0.01%
-    int32_t tap_count;
+    beat_clock_t       *beat_clock;
+    beat_clock_output_t beat;       // what the effects and the click use
+    float               last_phase;
 
     fx_delay_t   *delay;
     fx_tremolo_t *tremolo;
 
     int since_click; // samples, or -1 when there is none
-    int click_wait;  // samples until the next tracked beat's click, or -1
+    int click_wait;  // samples until the next beat's click, or -1
 } engine_t;
 
 EXPORT void engine_destroy(engine_t *e)
@@ -77,6 +83,7 @@ EXPORT void engine_destroy(engine_t *e)
     novelty_destroy(e->novelty);
     tempogram_destroy(e->tempogram);
     tracker_destroy(e->tracker);
+    beat_clock_destroy(e->beat_clock);
     fx_delay_destroy(e->delay);
     fx_tremolo_destroy(e->tremolo);
     free(e);
@@ -99,6 +106,7 @@ EXPORT engine_t *engine_create(void)
         .tempo_max_bpm = TEMPO_MAX_BPM,
         .on_level      = TRACKER_ON_LEVEL,
     };
+    const beat_clock_config_t beat_clock_config = {.frame_sec = frame_sec};
     const fx_delay_config_t delay_config = {
         .sample_rate_hz = AUDIO_SAMPLE_RATE_HZ,
         .tempo_min_bpm  = TEMPO_MIN_BPM,
@@ -110,31 +118,72 @@ EXPORT engine_t *engine_create(void)
     e->novelty     = novelty_create(&novelty_config);
     e->tempogram   = tempogram_create(&tempogram_config);
     e->tracker     = tracker_create(&tracker_config);
+    e->beat_clock  = beat_clock_create(&beat_clock_config);
     e->delay       = fx_delay_create(&delay_config);
     e->tremolo     = fx_tremolo_create(&tremolo_config);
     e->last_phase  = -1.0f;
     e->since_click = -1;
     e->click_wait  = -1;
-    if (!e->novelty || !e->tempogram || !e->tracker || !e->delay || !e->tremolo) {
+    if (!e->novelty || !e->tempogram || !e->tracker || !e->beat_clock || !e->delay || !e->tremolo) {
         engine_destroy(e);
         return NULL;
     }
     return e;
 }
 
+// The tracker's beat, as beat_clock wants it
+static beat_clock_tracked_t to_tracked(const tracker_output_t *out)
+{
+    return (beat_clock_tracked_t){.active = out->active, .beat = out->beat, .phase = out->phase, .bpm = out->bpm};
+}
+
+/**
+  Act on a new hint, or on a request to listen again.
+ */
+static void apply_requests(engine_t *e, const controls_t *c)
+{
+    // Not while the tempo is held: every tap changes the hint, and nobody hears the tracker then
+    if (!c->held && c->hint_bpm != e->hint_bpm) {
+        e->hint_bpm = c->hint_bpm;
+        tempogram_set_hint(e->tempogram, e->hint_bpm);
+        // The tracker ignores half and double its own tempo, so it cannot correct itself
+        if (e->tracked.active && e->hint_bpm > 0.0f &&
+            fabsf(e->tracked.bpm / e->hint_bpm - 1.0f) > HINT_TOL) {
+            tracker_reset(e->tracker);
+        }
+    }
+    if (c->reset_count != e->reset_count) {
+        e->reset_count = c->reset_count;
+        tempogram_reset(e->tempogram);
+        tracker_reset(e->tracker);
+    }
+}
+
 /**
   Follow the beat of one block. The same steps as task_novelty.c and task_tempogram.c, except
   that a measurement is used at once and not a few frames later.
  */
-static void follow(engine_t *e, const float *block)
+static void follow(engine_t *e, const controls_t *c, const float *block)
 {
     float value;
     if (!novelty_process(e->novelty, block, AUDIO_BLOCK_SAMPLES, &value)) return;
 
-    tracker_tick(e->tracker, value, &e->beat);
-    if (e->frames++ % TEMPOGRAM_UPDATE_FRAMES == 0 && e->beat.state == TRACKER_SILENT) {
+    apply_requests(e, c);
+    tracker_tick(e->tracker, value, &e->tracked);
+    if (e->frames++ % TEMPOGRAM_UPDATE_FRAMES == 0 && e->tracked.state == TRACKER_SILENT) {
         tempogram_reset(e->tempogram);
     }
+
+    // Choose the beat to use: the tracker's, or our own
+    const beat_clock_settings_t settings = {
+        .held      = c->held,
+        .held_bpm  = c->held_bpm,
+        .start_bpm = c->start_bpm,
+        .tap_count = (uint32_t)c->tap_count,
+        .tap_phase = dsp_wrap_phase(c->tap_phase),
+    };
+    beat_clock_tracked_t tracked = to_tracked(&e->tracked);
+    beat_clock_tick(e->beat_clock, &tracked, &settings, &e->beat);
 
     // Click one frame after the real beat, like midi_clock, so that the clicks stay even
     if (e->beat.beat) {
@@ -150,29 +199,23 @@ static void follow(engine_t *e, const float *block)
             .centre_phase      = meas.centre_phase,
             .bpm               = meas.bpm,
         };
-        tracker_update(e->tracker, &tracker_meas, &e->beat);
+        bool jumped = tracker_update(e->tracker, &tracker_meas, &e->tracked);
+        tracked     = to_tracked(&e->tracked);
+        beat_clock_correct(e->beat_clock, &tracked, jumped, &e->beat);
     }
 }
 
 /**
-  Move our own clock on by one block, and make the click, on that clock or the tracked beat.
-
-  @param own    true: our own clock sets the beat. false: the tracker does
+  Make the click for one block. It waits for a real tempo, tracked or held, and never plays at
+  the starting one.
 
   @param click  Filled with the click, silent if it is off
  */
-static void run_clock(engine_t *e, const controls_t *c, bool own, float bpm, float *click)
+static void make_click(engine_t *e, const controls_t *c, float *click)
 {
-    double step = bpm / 60.0 / AUDIO_SAMPLE_RATE_HZ;
+    bool click_now = c->click_on && (c->held || e->beat.following);
     for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
-        if (own) {
-            e->own_phase += step;
-            if (e->own_phase >= 1.0) {
-                e->own_phase -= 1.0;
-                if (c->click_on) e->since_click = 0;
-            }
-        }
-        if (e->click_wait >= 0 && e->click_wait-- == 0 && c->click_on && !own) e->since_click = 0;
+        if (e->click_wait >= 0 && e->click_wait-- == 0 && click_now) e->since_click = 0;
         click[i] = 0.0f;
         if (e->since_click >= 0) {
             float sec = (float)e->since_click++ / AUDIO_SAMPLE_RATE_HZ;
@@ -199,46 +242,36 @@ EXPORT void engine_process(engine_t *e, const controls_t *c, const float *in, fl
             block[i]     = dsp_clamp(c->input_gain * in[start + i], -1.0f, 1.0f); // as the ADC does
             status->peak = fmaxf(status->peak, fabsf(block[i]));
         }
-        follow(e, block);
-
-        // Our own clock copies the tracked beat, so that it can carry on from there when the tempo
-        // is held or the beat is lost. A tap moves it
-        bool own = c->held || !e->beat.active;
-        if (!own) e->own_phase = dsp_wrap_phase(e->beat.phase);
-        if (c->tap_count != e->tap_count) e->own_phase = dsp_wrap_phase(c->tap_phase);
-        e->tap_count = c->tap_count;
-
-        float bpm   = c->held ? c->held_bpm : own ? c->start_bpm : e->beat.bpm;
-        float phase = own ? (float)e->own_phase : e->beat.phase;
+        follow(e, c, block);
 
         fx_delay_set_mix(e->delay, c->mix);
         fx_delay_set_feedback(e->delay, c->feedback);
         fx_delay_set_enabled(e->delay, c->delay_on);
-        fx_delay_set_bpm(e->delay, bpm);
+        fx_delay_set_bpm(e->delay, e->beat.bpm);
         fx_delay_set_note(e->delay, c->note);
         fx_delay_process(e->delay, block, block, AUDIO_BLOCK_SAMPLES);
 
         fx_tremolo_set_note(e->tremolo, c->note);
         fx_tremolo_set_depth(e->tremolo, c->depth);
         fx_tremolo_set_enabled(e->tremolo, c->tremolo_on);
-        fx_tremolo_set_bpm(e->tremolo, bpm);
-        if (phase != e->last_phase) {
-            fx_tremolo_set_phase(e->tremolo, phase);
-            e->last_phase = phase;
+        fx_tremolo_set_bpm(e->tremolo, e->beat.bpm);
+        if (e->beat.phase != e->last_phase) {
+            fx_tremolo_set_phase(e->tremolo, e->beat.phase);
+            e->last_phase = e->beat.phase;
         }
         fx_tremolo_process(e->tremolo, block, block, AUDIO_BLOCK_SAMPLES);
 
-        run_clock(e, c, own, bpm, click);
+        make_click(e, c, click);
         for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
             float mixed = dsp_clamp(block[i] + click[i], -1.0f, 1.0f);
             out[2 * (start + i)]     = mixed;
             out[2 * (start + i) + 1] = mixed;
         }
 
-        status->state       = e->beat.state;
-        status->active      = e->beat.active;
-        status->tracked_bpm = e->beat.bpm;
-        status->bpm         = bpm;
-        status->phase       = own ? (float)e->own_phase : e->beat.phase;
+        status->state       = e->tracked.state;
+        status->active      = e->tracked.active;
+        status->tracked_bpm = e->tracked.bpm;
+        status->bpm         = e->beat.bpm;
+        status->phase       = e->beat.phase;
     }
 }

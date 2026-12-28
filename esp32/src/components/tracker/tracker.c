@@ -36,7 +36,7 @@ struct tracker {
 
 typedef enum {
     GATE_ACCEPT, // use it to correct the phase and tempo
-    GATE_IGNORE, // coast: a multiple of our tempo, or no clear beat
+    GATE_IGNORE, // coast: a multiple of our tempo, no clear beat, or a fill
     GATE_REJECT, // coast, but remember its tempo
     GATE_RELOCK, // the rejects agree: jump to their tempo
 } tracker_gate_t;
@@ -184,6 +184,14 @@ static tracker_gate_t tracker_check_gates(tracker_t *tracker, float meas_bpm, fl
         return GATE_ACCEPT;
     }
 
+    // A tempo near ours, but our beat still lands on the hits: a fill, not a new tempo.
+    // After a real change our beat drifts off the hits, and this stops applying
+    bool tempo_near = fabsf(ratio - 1.0f) <= HOLD_TEMPO_FRAC;
+    if (tempo_near && confidence >= PD_CONFIDENCE_MIN && fabsf(error) <= HOLD_PHASE_CYCLES) {
+        tracker->reject_count = 0;
+        return GATE_IGNORE;
+    }
+
     // If it got here, the measurement disagrees with the beat clock, so remember its tempo
     tracker_push_bpm(tracker->reject_bpm, &tracker->reject_count, tracker->relock_count, meas_bpm);
 
@@ -262,6 +270,11 @@ tracker_t *tracker_create(const tracker_config_t *config)
 void tracker_destroy(tracker_t *tracker)
 {
     free(tracker);
+}
+
+void tracker_reset(tracker_t *tracker)
+{
+    tracker_unlock(tracker);
 }
 
 void tracker_tick(tracker_t *tracker, float novelty, tracker_output_t *out)

@@ -179,3 +179,8 @@ void tempogram_reset(tempogram_t *tempogram)
     // only the values would measure a few beats, and those can give a wrong tempo
     tempogram->novelty_count = 0;
 }
+
+void tempogram_set_hint(tempogram_t *tempogram, float bpm)
+{
+    tempogram_peak_set_centre(&tempogram->peak, bpm > 0.0f ? bpm : BIAS_CENTRE_BPM);
+}

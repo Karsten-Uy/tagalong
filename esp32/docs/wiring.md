@@ -251,14 +251,14 @@ GPIO → resistor → long leg; short leg → GND.
 |---|---|---|---|
 | GPIO 42 | Delay | blue | 100 Ω |
 | GPIO 41 | Tremolo | red | 330 Ω |
-| GPIO 40 | Beat | green | 100 Ω |
-| GPIO 39 | Locked | green | 100 Ω |
-| GPIO 38 | Hold | yellow | 330 Ω |
+| GPIO 40 | Click | green | 100 Ω |
+| GPIO 39 | Beat | yellow | 330 Ω |
+| GPIO 38 | Hold | green | 100 Ω |
 | GPIO 47 | Slower | white | 100 Ω |
 | GPIO 1 | Faster | white | 100 Ω |
 
 Blue, white and many green LEDs need about 3 V, which leaves only 0.3 V for the resistor, so they
-get a small one. If one is still too dim, use another colour. Locked may glow faintly during
+get a small one. If one is still too dim, use another colour. Beat may glow faintly during
 start-up, because the chip pulls GPIO 39 up until the firmware takes over.
 
 ### Small buttons
@@ -344,8 +344,8 @@ In the order of the board's pins, from the end with the antenna:
 | **5** | Feedback pot | 2 | *spare* |
 | **6** | Depth pot | **42** | Delay LED |
 | **7** | Note pot | **41** | Tremolo LED |
-| **15** | I2S bit clock, DAC and ADC | **40** | Beat LED |
-| **16** | I2S left/right clock, DAC and ADC | **39** | Locked LED |
+| **15** | I2S bit clock, DAC and ADC | **40** | Click LED |
+| **16** | I2S left/right clock, DAC and ADC | **39** | Beat LED |
 | **17** | I2S data to the DAC | **38** | Hold LED |
 | **18** | Master clock to the ADC (stage 2) | 37, 36, 35 | **do not use:** PSRAM |
 | **8** | Small buttons | 0 | avoid: boot |

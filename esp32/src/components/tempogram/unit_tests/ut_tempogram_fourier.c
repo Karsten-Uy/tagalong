@@ -14,9 +14,9 @@ From esp32/:
 #include <stdint.h>
 #include <stdlib.h>
 
-// The real settings: 8 s of frames, and 60 to 220 bpm
+// The real settings: 5 s of frames, and 60 to 220 bpm
 #define FRAME_SEC  (256.0f / 44100.0f)
-#define WIN_FRAMES 1378
+#define WIN_FRAMES 861
 #define BINS       161
 
 static const tempogram_grid_t grid = {.min_bpm = 60.0f, .bins = BINS};
@@ -97,7 +97,7 @@ static void test_phase_at_the_oldest_frame(void)
   In scope:        What the Hann window is for
   Out of scope:    Double the tempo, which real beats do show up at
   Stimulus:        A smooth wave at 137 bpm
-  Pass conditions: Below 3% of the peak at every tempo 15 bpm or more away. Without the
+  Pass conditions: Below 3% of the peak at every tempo 24 bpm or more away. Without the
                    Hann window it would be about 20%
 */
 static void test_other_tempos_are_low(void)
@@ -105,7 +105,7 @@ static void test_other_tempos_are_low(void)
     fill_with_wave(137, 0.3f);
     tempogram_fourier_compute(&fourier, novelty, re, im);
     for (int k = 0; k < BINS; k++) {
-        if (abs(k - 77) >= 15) TEST_ASSERT_TRUE(magnitude(k) < 0.03f * magnitude(77));
+        if (abs(k - 77) >= 24) TEST_ASSERT_TRUE(magnitude(k) < 0.03f * magnitude(77));
     }
 }
 

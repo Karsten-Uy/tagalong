@@ -8,7 +8,7 @@
   Good at the exact tempo and phase, but also finds multiples of the tempo.
 */
 typedef struct {
-    int   win_frames; // novelty values in one window; 1378 for 8 s
+    int   win_frames; // novelty values in one window; 861 for 5 s
     int   bins;       // tempos to try; 161 for 60 to 220 bpm
     float window[WINDOW_MAX_FRAMES]; // Hann window: fades the ends of the novelty to 0
     float windowed[WINDOW_MAX_FRAMES]; // work space: the novelty times the window

@@ -37,10 +37,10 @@ static float midi_clock_delay(const midi_clock_t *clock, float phase, float bpm)
 
 midi_clock_t *midi_clock_create(const midi_clock_config_t *config)
 {
-    // Sanity
+    // Sanity check
     if (config->frame_sec <= 0) return NULL;
 
-    // Allocate Novelty
+    // Allocate MIDI clock
     midi_clock_t *midi_clock = calloc(1, sizeof(*midi_clock));
     if (midi_clock == NULL) return NULL;
 

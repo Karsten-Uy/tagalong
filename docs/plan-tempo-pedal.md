@@ -166,7 +166,7 @@ several colours, and an iPhone box, 175 × 95 mm and 50 mm deep.
 │ [DELAY]   │ [TREMOLO] │   78
 ├────── TAGALONG ───────┤   98.5
 │ slower ○ [ 100 ] ○ faster  119
-│   ○       ●       ◉   │  140   hold, locked, beat
+│   ○       ◉       ○   │  140   hold, beat, click
 │ [TAP/HOLD]    [CLICK] │  155
 └──────── 95 mm ────────┘  175
 ```
@@ -175,7 +175,7 @@ several colours, and an iPhone box, 175 × 95 mm and 50 mm deep.
 |---|---|---|
 | Knobs | Mix 12, Feedback 36, Depth 75, Note 47.5 mm | 15 mm across |
 | Footswitches and their LEDs | 20 and 75 mm | 12.5 mm across, 55 mm apart sideways and 77 mm down |
-| Locked LED | 47.5 mm | |
+| Beat LED | 47.5 mm | |
 | Slower and faster LEDs | 12 and 83 mm | |
 | Display | 47.5 mm | about 42 mm wide; measure the real one |
 
@@ -208,21 +208,23 @@ pedal follows the player.
 | Delay | on / off | on while the delay is on |
 | Tremolo | on / off | on while the tremolo is on |
 | Tap / Hold | keep it down 1 s: keep this tempo, or follow the player again. Tap 2+ times: set the tempo and the beat, and keep it. One tap does nothing | on while the tempo is held |
-| Click | on / off, mixed into OUT | the beat LED is above it; you hear the click |
+| Click | on / off, mixed into OUT | on while the click is on, also while it waits for a tempo |
 
 - Delay and Tremolo both off is the bypass.
 - **[owner] 2026-12-26:** Click is a footswitch, to turn it on while playing once the beat is
   locked. This replaces the small button on the side. The click plays on every beat, tracked or held.
   To hear your own drift, hold the tempo: a click that follows you hides it.
+- **[owner] 2026-12-27:** Click waits for a real tempo, tracked or held. Until then it is silent,
+  even when it is on. For a plain metronome, hold the starting tempo or tap one.
 - **[owner] 2026-12-26:** Tap and Hold are one switch, because tapping already held the tempo
   once there was a beat. **[Claude]** Now it always does, beat or not.
 - **[owner] 2026-12-26:** holding means keeping the switch down. It acts after 1 s, while it is
-  still down, and the yellow LED shows it. Taps less than 1.5 s apart belong together.
+  still down, and the green Hold LED shows it. Taps less than 1.5 s apart belong together.
   Any press can become a hold: tapping holds the tempo, so keeping the last tap down lets go
   of it. With no beat, the tapped tempo is then the starting tempo.
 - If the taps are close to half or double the tracked tempo, keep the tracked tempo and
   only correct the multiple.
-- **With no beat yet,** the effects and the click run at a starting tempo: 120 BPM at
+- **With no beat yet,** the click is silent and the effects run at a starting tempo: 120 BPM at
   power-on. The BPM buttons change it, and the tracker takes over when it finds the
   beat. Keep Tap / Hold down to keep it instead, or tap another tempo: both stay until you
   keep Tap / Hold down again.
@@ -240,19 +242,25 @@ foot, 15 mm below the lid. The display confirms each press.
   at a time.
 - Solder them to a strip of perfboard behind the wall; the cardboard cannot hold them.
 
-**Beat LED**
+**Beat LED [owner] 2026-12-27:** flashes on the beat, and only when there is a real tempo. It
+replaces the separate Locked LED; the LED above the Click switch now shows that the click is on.
 
 | It does | Meaning |
 |---|---|
-| Off | Nobody is playing |
-| Breathes | Listening, no beat yet |
-| Flashes | Following, or the held tempo |
+| Off | No tempo yet: nobody is playing, or it is still listening |
+| Flashes | Locked to your beat, or the tempo is held or tapped |
 | Flashes dimly | The playing may have stopped |
 
-**Locked LED [owner] 2026-12-26:** steady while the pedal is following your beat, off otherwise.
-It needs both a beat (`active`) and `TRACKER_PLAYING`. `TRACKER_PLAYING` alone only means that
-somebody has played for 4 s; the tempo takes about 9 s, because the 8 s window has to fill and then
+Locked needs both a beat (`active`) and `TRACKER_PLAYING`. `TRACKER_PLAYING` alone only means that
+somebody has played for 3 s; the tempo takes about 6 s, because the 5 s window has to fill and then
 4 tempos have to agree. Locked does not promise the right tempo.
+
+**Tempo hint and listening again [owner] 2026-12-27**
+- The same strumming can often be counted at two tempos, such as 90 and 180 BPM. The pedal prefers
+  the one nearer to the last tempo **you** set, by tapping or with the BPM buttons, or nearer to
+  100 BPM until you set one. About 10% off is fine. Power-on forgets it.
+- Keep Click down for 1 s: forget the beat and listen again. It also lets go of a held tempo, but
+  keeps the hint. So a short press only counts when Click comes up.
 
 **Slower and faster LEDs** (for practice). **[owner] 2026-12-26:** they work all the time,
 not only while the tempo is held. **[Claude]** What they compare the playing with:

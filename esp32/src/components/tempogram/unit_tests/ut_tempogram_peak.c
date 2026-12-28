@@ -75,6 +75,23 @@ static void test_bias(void)
 }
 
 /*
+  Overview:        The most likely tempo can be moved.
+  In scope:        The bias around another centre, and forgetting the last choice
+  Out of scope:    Choosing with it (ut_tempogram, test_hint)
+  Stimulus:        A steady 100 bpm, then a centre of 200 bpm
+  Pass conditions: 1 at 200, and at 100 (an octave away) the same as 200 had before. No last
+                   choice
+*/
+static void test_set_centre(void)
+{
+    play(100, 12);
+    tempogram_peak_set_centre(&peak, 200.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 1.0f, peak.bias[200 - MIN_BPM]);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0183f, peak.bias[100 - MIN_BPM]);
+    TEST_ASSERT_EQUAL(-1, peak.last_bin);
+}
+
+/*
   Overview:        Half or double the top peak is chosen if it is more likely.
   In scope:        The octave candidate, and how far it looks to each side
   Out of scope:    The strong candidate: the right peak is too weak for it here
@@ -286,6 +303,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_bias);
+    RUN_TEST(test_set_centre);
     RUN_TEST(test_half_and_double);
     RUN_TEST(test_three_to_two);
     RUN_TEST(test_weak_peaks_are_ignored);

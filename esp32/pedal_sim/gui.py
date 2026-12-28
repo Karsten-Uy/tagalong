@@ -34,7 +34,7 @@ class Controls(ctypes.Structure):  # controls_t in engine.c
     _fields_ = [(n, ctypes.c_float) for n in ("input_gain", "mix", "feedback", "depth", "click_level")] + \
                [(n, ctypes.c_int32) for n in ("note", "delay_on", "tremolo_on", "click_on", "held")] + \
                [(n, ctypes.c_float) for n in ("held_bpm", "start_bpm", "tap_phase")] + \
-               [("tap_count", ctypes.c_int32)]
+               [("tap_count", ctypes.c_int32), ("hint_bpm", ctypes.c_float), ("reset_count", ctypes.c_int32)]
 
 
 class Status(ctypes.Structure):  # status_t in engine.c
@@ -46,7 +46,7 @@ class Status(ctypes.Structure):  # status_t in engine.c
 def build():
     """Compiles engine.c and the firmware's components, if any of them changed."""
     components = ESP32 / "src" / "components"
-    names = ("dsp_math", "novelty", "tempogram", "tracker", "fx")
+    names = ("dsp_math", "novelty", "tempogram", "tracker", "beat_clock", "fx")
     sources = [Path(__file__).with_name("engine.c")] + \
               [c for n in names for c in sorted((components / n).glob("*.c"))]
     headers = [h for n in names for h in (components / n).rglob("*.h")] + \
@@ -175,8 +175,8 @@ STEPS = {"VOL -": -1, "VOL +": 1, "BPM -": -1, "BPM +": 1}
 
 KEYS = {"d": "DELAY", "t": "TREMOLO", "space": "TAP", "c": "CLICK", "i": "LEVEL", "left": "VOL -", "right": "VOL +",
         "down": "BPM -", "up": "BPM +"}
-LIGHTS = {"DELAY": (20, 63, "#3aa0ff"), "TREMOLO": (75, 63, "#ff4a3d"), "BEAT": (75, 140, "#35e06a"),
-          "LOCKED": (47.5, 140, "#35e06a"), "HOLD": (20, 140, "#ffd23a"),
+LIGHTS = {"DELAY": (20, 63, "#3aa0ff"), "TREMOLO": (75, 63, "#ff4a3d"), "CLICK": (75, 140, "#35e06a"),
+          "BEAT": (47.5, 140, "#ffd23a"), "HOLD": (20, 140, "#35e06a"),
           "SLOWER": (12, 119, "#ffffff"), "FASTER": (83, 119, "#ffffff")}
 CASE, LIGHT_OFF, TEXT = "#2b2f36", "#14161a", "#d8dbe0"
 SEGMENTS = {**dict(zip("0123456789", ("abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc",
@@ -204,6 +204,7 @@ class Window:
         self.player = Player(self.engine, self.controls)
         self.turns = {"MIX": 0.5, "FEEDBACK": 0.5, "DEPTH": 0.5, "NOTE": 0.625}
         self.tempo = logic.Tempo()
+        self.click_switch = logic.HoldSwitch()
         self.settled = logic.SettledTempo()
         self.drift_lights = logic.DriftLights()
         self.note = 2
@@ -259,9 +260,8 @@ class Window:
 
         for name, (x, y, _) in LIGHTS.items():
             self.lights[name] = self.circle(x, y, 2.5, fill=LIGHT_OFF, outline="#555")
-        for name, text in (("SLOWER", "slower"), ("FASTER", "faster"), ("LOCKED", "locked")):
+        for name, text in (("SLOWER", "slower"), ("FASTER", "faster"), ("BEAT", "beat")):
             self.label(LIGHTS[name][0], LIGHTS[name][1] + 5, text)
-        self.label(LIGHTS["BEAT"][0], LIGHTS["BEAT"][1] - 5, "beat")  # above it, clear of the Click switch
 
         # The name, on a plate where the three zones meet
         self.canvas.create_rectangle(22.5 * s, 93 * s, 72.5 * s, 104 * s, fill=LIGHT_OFF, outline="#f3e6c0", width=2)
@@ -334,8 +334,7 @@ class Window:
         elif name == "TREMOLO":
             self.controls.tremolo_on ^= 1
         elif name == "CLICK":
-            self.click_on = not self.click_on
-            self.show("On" if self.click_on else "OFF")
+            self.click_switch.press(time.perf_counter())
         elif name == "LEVEL":
             self.show_level = not self.show_level
         elif name in STEPS:
@@ -375,11 +374,14 @@ class Window:
             self.repeats[name].release()
         elif name == "TAP":
             self.tempo.release()
+        elif name == "CLICK" and self.click_switch.release():
+            self.click_on = not self.click_on
 
     def send_tempo(self):
         self.controls.held_bpm = self.tempo.bpm
         self.controls.start_bpm = self.tempo.start_bpm
         self.controls.held = self.tempo.held
+        self.controls.hint_bpm = self.tempo.hint
 
     def mouse_release(self, _event):
         self.drag = None
@@ -433,8 +435,10 @@ class Window:
             "Keys: D delay, T tremolo, Space tap / hold, C click,\nI input level.  "
             "Up and down: BPM.  Left and right: click volume\n"
             "Knobs: drag up and down, or scroll; double-click for noon\n\n"
-            "Locked light: it has found your beat\n"
-            "Tap / Hold: keep it down 1 s to keep this tempo, or\nto follow you again. Tap 2+ times to set the tempo\nand keep it; keep the last tap down to follow you\n\n"
+            "Beat light: flashes once it has found your beat, or\nwhile the tempo is held\n"
+            "Tap / Hold: keep it down 1 s to keep this tempo, or\nto follow you again. Tap 2+ times to set the tempo\nand keep it; keep the last tap down to follow you\n"
+            "Click: keep it down 1 s to forget the beat and listen\nagain\n"
+            "Playing fast? Set or tap about that tempo first\n\n"
             "Level: show the input level, or the tempo again\n(L 50 = half of full scale)")).pack(anchor="w")
 
     def check(self, parent, text, value):
@@ -483,7 +487,11 @@ class Window:
     def refresh(self):
         now = time.perf_counter()
         self.tempo.check_hold(now, self.tracked())
-        self.tempo.update(self.tracked())
+        if self.click_switch.check_hold(now):
+            self.tempo.listen_again()
+            self.controls.reset_count += 1
+        else:
+            self.tempo.update(self.tracked())
         self.send_tempo()
         for name, button in self.repeats.items():
             if button.update(now):
@@ -510,8 +518,8 @@ class Window:
         phase = status.phase - self.player.latency() * status.bpm / 60
         state = status.state if playing else logic.SILENT
         levels = {
-            "DELAY": c.delay_on, "TREMOLO": c.tremolo_on, "HOLD": held, "LOCKED": locked,
-            "BEAT": logic.beat_light(now, held, running, state, phase, status.bpm or 120),
+            "DELAY": c.delay_on, "TREMOLO": c.tremolo_on, "HOLD": held, "CLICK": self.click_on,
+            "BEAT": logic.beat_light(held, running, state, phase, status.bpm or 120),
             "SLOWER": slower, "FASTER": faster}
         for name, item in self.lights.items():
             self.canvas.itemconfig(item, fill=blend(LIGHT_OFF, LIGHTS[name][2], float(levels[name])))
@@ -567,6 +575,7 @@ class Window:
             f"Beat      {beat}",
             f"Effects   {f'{status.bpm:.1f} bpm' if playing else '-'}",
             f"Held at   {f'{self.tempo.bpm:.1f} bpm' if self.tempo.held else '-'}",
+            f"Prefers   near {self.tempo.hint or 100:.0f} bpm{'' if self.tempo.hint else ' (tap or set one to change)'}",
             f"Drift     {f'{amount:+.1%} from {reference:.1f}' if amount is not None else '-'}",
             f"Click     {'on' if self.click_on else 'off'}, volume {self.volume}",
             f"Mix {c.mix:.2f}  Feedback {c.feedback:.2f}  Depth {c.depth:.2f}",

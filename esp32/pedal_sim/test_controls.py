@@ -44,6 +44,28 @@ class Tempo(unittest.TestCase):
         self.keep_down(tempo, 0, None)
         self.assertEqual((tempo.held, tempo.bpm), (True, 120))
 
+    def test_hint_is_the_last_tempo_you_set(self):
+        tempo = c.Tempo()
+        self.assertEqual(tempo.hint, 0)
+        self.keep_down(tempo, 0, 90.0)            # holding what it found is not your own tempo
+        tempo.update(90.0)
+        self.assertEqual(tempo.hint, 0)
+        self.assertAlmostEqual(self.tap([0, 0.4], None).hint, 150)
+        tempo = c.Tempo()
+        tempo.nudge(1, None)
+        self.assertEqual(tempo.hint, 121)
+
+    def test_listen_again_lets_go_and_keeps_the_hint(self):
+        tempo = self.tap([0, 0.4], None)
+        tempo.held = False
+        tempo.update(75.0)                        # followed half of it by mistake
+        self.assertEqual(tempo.start_bpm, 75)
+        tempo.held = True
+        tempo.listen_again()
+        self.assertFalse(tempo.held)
+        self.assertAlmostEqual(tempo.hint, 150)
+        self.assertAlmostEqual(tempo.start_bpm, 150)
+
     def test_one_tap_does_nothing(self):
         self.assertFalse(self.tap([0], 104.0).held)
         self.assertFalse(self.tap([0, 2], 104.0).held)  # too slow to belong together
@@ -126,6 +148,21 @@ class SmallButtons(unittest.TestCase):
         self.assertLess(c.click_level(9), 1)
 
 
+class ClickSwitch(unittest.TestCase):
+    def test_short_press(self):
+        switch = c.HoldSwitch()
+        switch.press(0)
+        self.assertFalse(switch.check_hold(0.9))
+        self.assertTrue(switch.release())
+        self.assertFalse(switch.check_hold(5))
+
+    def test_long_press_acts_once_and_is_not_a_short_one(self):
+        switch = c.HoldSwitch()
+        switch.press(0)
+        self.assertEqual([switch.check_hold(t) for t in (0.5, 1.0, 1.1, 3)], [False, True, False, False])
+        self.assertFalse(switch.release())
+
+
 class Settled(unittest.TestCase):
     def run_tempos(self, tempos):
         """One tempo per 0.1 s. Returns the settled tempo after each."""
@@ -157,9 +194,13 @@ class Lights(unittest.TestCase):
             self.assertEqual(lights.update(amount), expected, amount)
 
     def test_beat_light(self):
-        self.assertEqual(c.beat_light(0, True, True, c.SILENT, 0, 100), 1)      # held: a metronome
-        self.assertLess(c.beat_light(0, False, True, c.COOLDOWN, 0, 100), 0.5)  # may be lost
-        self.assertEqual(c.beat_light(0, False, False, c.SILENT, 0, 100), 0)
+        self.assertEqual(c.beat_light(True, True, c.SILENT, 0, 100), 1)      # held: a metronome
+        self.assertEqual(c.beat_light(False, True, c.PLAYING, 0, 100), 1)    # locked
+        self.assertLess(c.beat_light(False, True, c.PLAYING, 0.5, 100), 0.1)  # dark between two beats
+        dim = c.beat_light(False, True, c.COOLDOWN, 0, 100)                  # may be lost
+        self.assertTrue(0 < dim < 0.5)
+        for state in (c.SILENT, c.WARMUP, c.PLAYING, c.COOLDOWN):            # no tempo yet: never lit
+            self.assertEqual(c.beat_light(False, False, state, 0, 100), 0)
 
 
 if __name__ == "__main__":

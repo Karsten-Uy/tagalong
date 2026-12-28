@@ -11,9 +11,9 @@ From esp32/:
 #include "unity.h"
 #include <stdint.h>
 
-// The real settings: 8 s of frames, and 60 to 220 bpm
+// The real settings: 5 s of frames, and 60 to 220 bpm
 #define FRAME_SEC  (256.0f / 44100.0f)
-#define WIN_FRAMES 1378
+#define WIN_FRAMES 861
 #define BINS       161
 
 static const tempogram_grid_t grid = {.min_bpm = 60.0f, .bins = BINS};
@@ -125,7 +125,7 @@ static void test_also_finds_half(void)
 */
 static void test_whole_slowest_lag(void)
 {
-    tempogram_acf_init(&acf, &grid, 1024, 1.0f / 128.0f);
+    tempogram_acf_init(&acf, &grid, 640, 1.0f / 128.0f);
     TEST_ASSERT_EQUAL(128, acf.lag_max);
     acf.by_lag[acf.lag_max - acf.lag_min + 1] = 1e12f;
 

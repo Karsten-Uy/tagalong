@@ -29,14 +29,14 @@ static const char *TAG = "controls_test";
 static const char *POTS[]     = {"Mix", "Feedback", "Depth", "Note"};
 static const char *SWITCHES[] = {"Delay", "Tremolo", "Tap / Hold", "Click"};
 static const char *BUTTONS[]  = {"Level", "Volume -", "Volume +", "BPM -", "BPM +", "none"};
-static const char *LEDS[]     = {"Delay", "Tremolo", "Beat", "Locked", "Hold", "Slower", "Faster"};
+static const char *LEDS[]     = {"Delay", "Tremolo", "Click", "Beat", "Hold", "Slower", "Faster"};
 
 // The LED that shows each footswitch. The Beat LED shows how far Mix is turned
 static const driver_control_led_t SWITCH_LED[DRIVER_CONTROL_SWITCH_COUNT] = {
     DRIVER_CONTROL_LED_DELAY,
     DRIVER_CONTROL_LED_TREMOLO,
     DRIVER_CONTROL_LED_HOLD,
-    DRIVER_CONTROL_LED_LOCKED,
+    DRIVER_CONTROL_LED_CLICK,
 };
 
 static void light_each_led(void)
@@ -99,8 +99,8 @@ void app_main(void)
         .pin_switch  = {CONTROLS_PIN_SW_DELAY, CONTROLS_PIN_SW_TREMOLO, CONTROLS_PIN_SW_TAP,
                         CONTROLS_PIN_SW_CLICK},
         .pin_buttons = CONTROLS_PIN_BUTTONS,
-        .pin_led     = {CONTROLS_PIN_LED_DELAY, CONTROLS_PIN_LED_TREMOLO, CONTROLS_PIN_LED_BEAT,
-                        CONTROLS_PIN_LED_LOCKED, CONTROLS_PIN_LED_HOLD, CONTROLS_PIN_LED_SLOWER,
+        .pin_led     = {CONTROLS_PIN_LED_DELAY, CONTROLS_PIN_LED_TREMOLO, CONTROLS_PIN_LED_CLICK,
+                        CONTROLS_PIN_LED_BEAT, CONTROLS_PIN_LED_HOLD, CONTROLS_PIN_LED_SLOWER,
                         CONTROLS_PIN_LED_FASTER},
         .pot_full_mv = CONTROLS_POT_FULL_MV,
     };

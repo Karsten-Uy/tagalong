@@ -1,6 +1,7 @@
 # Tempo Flow: see the tempo move, or have effects follow it
 
-**Status: raw ideas (2026-12-24).** Nothing is built.
+**Status: raw ideas (2026-12-24).** The only thing built is [a first plugin](../plugin/README.md) that
+shows the BPM.
 Tags: **[owner]** your decision or idea · **[Claude]** a proposal or a fact, not decided.
 
 ## Goal

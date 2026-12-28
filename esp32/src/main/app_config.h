@@ -28,10 +28,10 @@
 #define TEMPO_MAX_BPM           220.0f
 #define TRACKER_ON_LEVEL        20.0f  // notebook value; retune with the real input
 
-// ---- driver_controls --------------------------------------------------------
+// ---- driver_control --------------------------------------------------------
 // The pots and the small buttons must be on ADC1: GPIO 1 to 10
 #define CONTROLS_PIN_MIX          4
-#define CONTROLS_PIN_REPEATS      5
+#define CONTROLS_PIN_FEEDBACK     5
 #define CONTROLS_PIN_DEPTH        6
 #define CONTROLS_PIN_NOTE         7
 #define CONTROLS_PIN_BUTTONS      8    // all five small buttons
@@ -49,7 +49,7 @@
 #define CONTROLS_PIN_LED_SLOWER   47
 #define CONTROLS_PIN_LED_FASTER   1
 
-#define CONTROLS_POT_FULL_MV      3050 // a pot turned fully right; measure yours
+#define CONTROLS_POT_FULL_MV      3050 // a pot turned fully left; measure yours
 
 // ---- driver_midi ------------------------------------------------------------
 #define MIDI_DEVICE_NAME        "autoMD"

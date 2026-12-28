@@ -1,4 +1,4 @@
-idf_component_register(SRCS "driver_controls.c"
+idf_component_register(SRCS "driver_control.c"
                        INCLUDE_DIRS "include"
                        PRIV_REQUIRES dsp_math esp_adc esp_driver_gpio esp_driver_ledc)
 

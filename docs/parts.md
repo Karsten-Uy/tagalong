@@ -83,6 +83,9 @@ So skip the analyzer unless you want a quicker way to plug in a capture.
 
 ## 3. Bill of materials — analog front end
 
+**For the pedal, use the 5 V circuit in [wiring.md](../esp32/docs/wiring.md) instead (2026-12-26).**
+It has one LM358P in place of the TL081s, and needs no 9 V. The list below is the earlier 9 V design.
+
 One IN, one THRU. Add the "2nd OUT" column for a second buffered output.
 
 | Part | Qty | +2nd OUT | Where it goes |

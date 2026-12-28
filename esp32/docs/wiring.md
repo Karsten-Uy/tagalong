@@ -221,14 +221,15 @@ each pot:   other outer leg ── GND
 | ESP32-S3 | Pot |
 |---|---|
 | GPIO 4 | Mix |
-| GPIO 5 | Repeats |
+| GPIO 5 | Feedback |
 | GPIO 6 | Depth |
 | GPIO 7 | Note |
 
 - **Why the 1 kΩ:** the ESP32's analog input only measures up to 3.1 V. On a full 3.3 V, the last
   6% of every knob would do nothing. Four 50 kΩ pots in parallel are 12.5 kΩ, so the rail sits at
   12.5 / 13.5 × 3.3 = 3.06 V. One resistor is enough for all four.
-- A knob that works backwards has its two outer legs swapped.
+- Turning a knob right lowers its voltage, and `driver_control` flips that in code. If only one
+  knob works backwards, swap its two outer legs.
 - Put each capacitor close to the ESP32.
 
 ### Footswitches
@@ -269,19 +270,19 @@ voltage:
 3.3V ──[ 10 kΩ ]──┬── GPIO 8
                   ├──[ 100 nF ]── GND
                   ├── Level ──────────────── GND
-                  ├── Volume − ──[ 2.2 kΩ ]── GND
-                  ├── Volume + ──[ 4.7 kΩ ]── GND
+                  ├── Volume − ──[ 2 kΩ ]──── GND
+                  ├── Volume + ──[ 5.1 kΩ ]── GND
                   ├── BPM − ─────[ 10 kΩ ]── GND
-                  └── BPM + ─────[ 22 kΩ ]── GND
+                  └── BPM + ─────[ 20 kΩ ]── GND
 ```
 
 | Pressed | Voltage | Read it as this button when between |
 |---|---|---|
 | Level | 0 V | 0 and 0.30 V |
-| Volume − | 0.59 V | 0.30 and 0.82 V |
-| Volume + | 1.06 V | 0.82 and 1.35 V |
+| Volume − | 0.55 V | 0.30 and 0.82 V |
+| Volume + | 1.11 V | 0.82 and 1.35 V |
 | BPM − | 1.65 V | 1.35 and 1.96 V |
-| BPM + | 2.27 V | 1.96 and 2.68 V |
+| BPM + | 2.20 V | 1.96 and 2.68 V |
 | none | 3.3 V | above 2.68 V |
 
 This 10 kΩ goes to 3.3V itself, not to the pot rail.
@@ -340,7 +341,7 @@ In the order of the board's pins, from the end with the antenna:
 | 3V3 | 3.3 V supply | 43 | UART: flashing and `printf` |
 | EN | – | 44 | UART |
 | **4** | Mix pot | **1** | Faster LED |
-| **5** | Repeats pot | 2 | *spare* |
+| **5** | Feedback pot | 2 | *spare* |
 | **6** | Depth pot | **42** | Delay LED |
 | **7** | Note pot | **41** | Tremolo LED |
 | **15** | I2S bit clock, DAC and ADC | **40** | Beat LED |

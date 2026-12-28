@@ -164,7 +164,7 @@ BOX = (95, 175)  # mm. All positions below are in mm too, from the top left corn
 # Left, top, right, bottom and colour: the delay, the tremolo and the tempo
 ZONES = ((0, 0, 47.5, 98.5, "#1c4a94"), (47.5, 0, 95, 98.5, "#96282b"), (0, 98.5, 95, 175, "#1f4236"))
 NOTE_ZONE = (47.5, 46, 14.5, "#63308c")  # centre, radius, and blue and red mixed: Note sets both effects
-KNOBS = {"MIX": (12, 18), "REPEATS": (36, 18), "DEPTH": (75, 18), "NOTE": (47.5, 46)}
+KNOBS = {"MIX": (12, 18), "FEEDBACK": (36, 18), "DEPTH": (75, 18), "NOTE": (47.5, 46)}
 SWITCHES = {"DELAY": (20, 78), "TREMOLO": (75, 78), "TAP": (20, 155), "CLICK": (75, 155)}
 
 # The right side, folded out next to the top. x is how far down from the lid
@@ -202,7 +202,7 @@ class Window:
         self.controls = Controls(input_gain=1.0, start_bpm=logic.BPM_START)
         self.engine = Engine()
         self.player = Player(self.engine, self.controls)
-        self.turns = {"MIX": 0.5, "REPEATS": 0.5, "DEPTH": 0.5, "NOTE": 0.625}
+        self.turns = {"MIX": 0.5, "FEEDBACK": 0.5, "DEPTH": 0.5, "NOTE": 0.625}
         self.tempo = logic.Tempo()
         self.settled = logic.SettledTempo()
         self.drift_lights = logic.DriftLights()
@@ -491,7 +491,7 @@ class Window:
 
         c, status, held = self.controls, self.engine.status, self.tempo.held
         self.note = logic.note_index(self.turns["NOTE"], self.note)
-        c.mix, c.feedback = logic.mix(self.turns["MIX"]), logic.feedback(self.turns["REPEATS"])
+        c.mix, c.feedback = logic.mix(self.turns["MIX"]), logic.feedback(self.turns["FEEDBACK"])
         c.depth, c.note = logic.knob(self.turns["DEPTH"]), logic.NOTES[self.note][1]
         c.input_gain = self.gain.get()
         c.click_on = self.click_on

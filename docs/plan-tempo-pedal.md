@@ -173,7 +173,7 @@ several colours, and an iPhone box, 175 × 95 mm and 50 mm deep.
 
 | Part | Centres, from the left edge | Size |
 |---|---|---|
-| Knobs | Mix 12, Repeats 36, Depth 75, Note 47.5 mm | 15 mm across |
+| Knobs | Mix 12, Feedback 36, Depth 75, Note 47.5 mm | 15 mm across |
 | Footswitches and their LEDs | 20 and 75 mm | 12.5 mm across, 55 mm apart sideways and 77 mm down |
 | Locked LED | 47.5 mm | |
 | Slower and faster LEDs | 12 and 83 mm | |
@@ -196,7 +196,7 @@ meet and halfway between the footswitches and the display. On a dark 50 × 11 mm
 | Knob | Range | Code |
 |---|---|---|
 | Mix | 0 to 60% repeats | `fx_delay_set_mix` |
-| Repeats | feedback 0 to 0.9, curved so that equal turns sound equal | `fx_delay_set_feedback` |
+| Feedback | 0 to 0.9, curved so that equal turns sound equal | `fx_delay_set_feedback` |
 | Depth | 0 to 100% | `fx_tremolo_set_depth` |
 | Note | ♩, ♪., ♪ or triplet, for both effects | `fx_delay_set_note`, `fx_tremolo_set_note` |
 
@@ -275,8 +275,8 @@ because the code never turns it on. Run it from 3.3 V.
 peak of the last 2 s in percent of full scale: `L 50` is half, `L100` is clipping. Strum as
 hard as you ever will, and turn the trim pot until it shows about 50. The effects keep running.
 
-**Pots:** outer legs to 3.3 V and GND, middle leg to the pin. 50 kΩ is a bit high for the
-ESP32's ADC, so add a 100 nF capacitor from each middle leg to GND, close to the pin.
+**Pots:** outer legs to GND and to 3.3 V through one shared 1 kΩ, middle leg to the pin. 50 kΩ is a
+bit high for the ESP32's ADC, so add a 100 nF capacitor from each middle leg to GND, close to the pin.
 
 **Inputs and outputs**
 
@@ -294,7 +294,8 @@ ESP32's ADC, so add a 100 nF capacitor from each middle leg to GND, close to the
   ground before an amp; leave them out for a line input.
 
 **Pins:** 4 pots, 4 footswitches, 7 LEDs, 2 for the display and 1 for the small buttons is
-18. Not assigned yet.
+18, and 20 are free. Assigned in [wiring.md](../esp32/docs/wiring.md). How to build it all:
+[plan-controls.md](plan-controls.md).
 
 **Before cutting the box:**
 - stiffen the lid and the jack holes, because the box is cardboard;

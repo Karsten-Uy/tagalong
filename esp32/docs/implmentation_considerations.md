@@ -14,7 +14,6 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 | Time is counted in whole frames (`uint32_t`), not added up in seconds | A `float` clock loses precision as it grows, but an integer count stays exact. It wraps after 289 days, and unsigned subtraction still gives the right age across the wrap |
 | Energy is summed fresh for each update, not kept as a running sum | Adding and subtracting `float`s leaves a small error that builds up. After loud playing it could hide the silence. 172 additions every 372 ms cost almost nothing |
 | Fixed-size arrays, and memory allocated only at setup | `malloc` can take an unpredictable time or fail partway through a song. `tracker_create` returns `NULL` if a setting needs more room than an array has |
-
 | Built with `-O2`, not ESP-IDF's default debug setting (`-Og`) | At `-Og`, novelty and tracker took up to 60% of a frame. The limit is 50%, to leave room for the other tasks. `-O2` alone brought it to 51% |
 | Settings are checked before allocating | A `create` that refuses its settings then has nothing to free |
 | Allocations up to 32 KB go to internal memory, not 16 KB (`sdkconfig.defaults`) | The novelty (25 KB) and tempogram (28 KB) were in the slower PSRAM. Moving them took the slowest frame from 51% to 32% of the time available. The total time stayed the same, so only some frames were slow: probably those after a tempogram update, which pushes the novelty's data out of the cache |
@@ -48,7 +47,9 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 | Only the model's "mean" way of combining them | It is the one the model was tuned with. Multiplying them would remove a tempo that only one of them finds |
 | The Fourier part turns each wave a little per frame, instead of calling `cosf` and `sinf` | That would be 222,000 calls of each per update. The rounding error this adds is far too small to matter (see `model_tests`) |
 | The window is moved along with `memmove`, not kept as a ring buffer | Both tempograms read the whole window many times, which is simplest and fastest when it is in order. Moving 1314 values once per update costs almost nothing |
-| Tempos near 100 bpm are favoured, by distance in octaves | Mistakes are usually double or half, so what matters is the ratio, not the difference in bpm |
+| Tempos near a centre are favoured, with a bell curve in octaves, not in bpm (see below) | Mistakes are usually double or half, so what matters is the ratio, not the difference in bpm. 50 and 200 are both one octave from 100, so they get the same bias |
+| The player's hint moves the centre of that curve, and does not set the tempo | The hint only decides between tempos that both fit the playing, such as 90 and 180. The exact tempo still comes from the audio, so a rough tap is good enough |
+| A new hint also forgets the steady tempo, but keeps the window | The hold would keep the old tempo, even if it is now much less likely. The playing in the window is still right, so there is no need to wait for it to fill again |
 | A steady tempo is held unless a new one is 16 times better | One odd fill should not change the tempo. A real change still gets through, because the old tempo's peak disappears |
 | The exact tempo is read between bins | Bins are 1 bpm apart, but clicks at 93.5 bpm should give 93.5 |
 | The phase uses the tempo of the bin, not the exact one | It was measured against that bin's wave, so it has to be moved to the centre of the window at the same tempo |
@@ -57,6 +58,30 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 | Rounding uses `lrintf`, not `lroundf` | Half of an odd tempo falls exactly between two bins. `lrintf` and Python's `round` both choose the even one |
 | In silence, scores are 0 instead of divided by the highest value | That value is 0, and 0 / 0 gives NaN |
 | It has its own measurement struct, with the same fields as the tracker's | Neither component then depends on the other. `main/` copies one to the other |
+
+How the bias works:
+
+```
+octaves = log2(bpm / centre)
+bias    = exp(-(octaves / BIAS_WIDTH_OCTAVES)^2)
+
+ 1 |          *
+   |        *   *
+   |      *       *
+   |   *             *
+ 0 |*___________________*__
+    50       100       200  bpm
+              ^ centre: BIAS_CENTRE_BPM, or the hint
+```
+
+Each tempo's score is multiplied by its bias. It is a weight, not a probability: it is 1 at the
+centre and does not add up to 1, because only the comparison between tempos matters. If 90 and
+180 fit the playing equally well, the centre decides:
+
+| Centre | Bias at 90 | Bias at 180 | Chosen |
+| --- | --- | --- | --- |
+| 100 (no hint) | 0.91 | 0.06 | 90 |
+| 175 (hint) | 0.03 | 0.99 | 180 |
 
 ## Tracker
 

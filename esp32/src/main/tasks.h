@@ -26,7 +26,7 @@
 // One frame, from the novelty task to the tempogram task
 typedef struct {
     float novelty;
-    bool reset;     // true: nobody is playing, so forget the old section before this frame
+    bool reset;     // true: forget what was played before this frame
     float hint_bpm; // the tempo to prefer; 0 = none
 } novelty_frame_t;
 

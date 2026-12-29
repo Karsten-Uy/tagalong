@@ -164,7 +164,7 @@ several colours, and an iPhone box, 175 × 95 mm and 50 mm deep.
 │         ( NOTE )      │   46   in its own circle
 │   ○       │     ○     │   63
 │ [DELAY]   │ [TREMOLO] │   78
-├────── TAGALONG ───────┤   98.5
+├─── KIRBEAT TRACKER ───┤   98.5
 │ slower ○ [ 100 ] ○ faster  119
 │   ○       ◉       ○   │  140   hold, beat, click
 │ [TAP/HOLD]    [CLICK] │  155
@@ -188,7 +188,7 @@ several colours, and an iPhone box, 175 × 95 mm and 50 mm deep.
 | Note | 29 mm circle on the border between them | purple, their mix, because it sets both effects |
 | Tempo | below 98.5 mm | green |
 
-**Name [owner] 2026-12-26:** Tagalong. In the centre, 98.5 mm down, where the three sections
+**Name [owner] 2026-12-29:** Kirbeat Tracker, or KBT where it has to be short. In the centre, 98.5 mm down, where the three sections
 meet and halfway between the footswitches and the display. On a dark 50 × 11 mm plate.
 
 **Knobs.** Each does one thing, so the pointer always shows the setting.

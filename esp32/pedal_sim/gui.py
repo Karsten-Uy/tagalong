@@ -159,7 +159,7 @@ class Player:
 
 # ---- Window -----------------------------------------------------------------
 
-NAME = "TAGALONG"
+NAME = "KIRBEAT TRACKER"
 BOX = (95, 175)  # mm. All positions below are in mm too, from the top left corner
 # Left, top, right, bottom and colour: the delay, the tremolo and the tempo
 ZONES = ((0, 0, 47.5, 98.5, "#1c4a94"), (47.5, 0, 95, 98.5, "#96282b"), (0, 98.5, 95, 175, "#1f4236"))
@@ -265,7 +265,7 @@ class Window:
 
         # The name, on a plate where the three zones meet
         self.canvas.create_rectangle(22.5 * s, 93 * s, 72.5 * s, 104 * s, fill=LIGHT_OFF, outline="#f3e6c0", width=2)
-        self.canvas.create_text(47.5 * s, 98.5 * s, text=NAME, fill="#f3e6c0", font=("Georgia", -round(6.5 * s), "bold"))
+        self.canvas.create_text(47.5 * s, 98.5 * s, text=NAME, fill="#f3e6c0", font=("Georgia", -round(4.2 * s), "bold"))
 
         # 4 digits, in a module about 42 mm wide
         self.canvas.create_rectangle(26.5 * s, 113 * s, 68.5 * s, 126 * s, fill="#100607", outline="#555")

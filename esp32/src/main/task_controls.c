@@ -118,23 +118,24 @@ static void update_switches(const bool down[DRIVER_CONTROL_SWITCH_COUNT], uint32
  */
 static void step_button(driver_control_button_t button, float tracked_bpm)
 {
-    // TODO 8: switch (button). Volume: move click_volume by 1, but keep it from 0 to
-    // CONTROLS_VOLUME_MAX. BPM: controls_tempo_nudge with -1 or 1
-    (void)button;
-    (void)tracked_bpm;
-    (void)click_volume;
-
     switch (button) {
+    // Stay within 0 to CONTROLS_VOLUME_MAX
     case DRIVER_CONTROL_BUTTON_VOLUME_DOWN:
-        click_volume--;
+        if (click_volume > 0)
+            click_volume--;
+        break;
     case DRIVER_CONTROL_BUTTON_VOLUME_UP:
-        click_volume++;
+        if (click_volume < CONTROLS_VOLUME_MAX)
+            click_volume++;
+        break;
+    // controls_tempo_nudge keeps to its own limits
     case DRIVER_CONTROL_BUTTON_BPM_DOWN:
         controls_tempo_nudge(&tempo, -1, tracked_bpm);
+        break;
     case DRIVER_CONTROL_BUTTON_BPM_UP:
         controls_tempo_nudge(&tempo, 1, tracked_bpm);
-
-    default:
+        break;
+    default: // Level and None: nothing to step
         break;
     }
 }
@@ -148,18 +149,25 @@ static void step_button(driver_control_button_t button, float tracked_bpm)
  */
 static void update_buttons(driver_control_button_t button, uint32_t now_ms, float tracked_bpm)
 {
+    // The button at the last call
     static driver_control_button_t last_button = DRIVER_CONTROL_BUTTON_NONE;
 
-    // TODO 9: when button is not last_button, the last one came up: controls_repeat_release.
-    // If there is a new one (not NONE), controls_repeat_press and step_button. Set last_button
+    // Something changed: stop repeating the last button. If another one is down now, step it
+    // right away and start timing its repeats
+    if (button != last_button) {
+        controls_repeat_release(&button_repeat);
+        if (button != DRIVER_CONTROL_BUTTON_NONE) {
+            controls_repeat_press(&button_repeat, now_ms);
+            step_button(button, tracked_bpm);
+        }
+        last_button = button; // also when it is NONE, so that the same button can be pressed again
+    }
 
-    // TODO 10: step_button again each time controls_repeat_check says so
-    (void)button;
-    (void)now_ms;
-    (void)tracked_bpm;
-    (void)last_button;
-    (void)button_repeat;
-    (void)step_button;
+    // Still down for long enough: step again. Look on every call, because time passes while the
+    // button does not change
+    if (controls_repeat_check(&button_repeat, now_ms)) {
+        step_button(button, tracked_bpm);
+    }
 }
 
 /**
@@ -172,26 +180,44 @@ static void update_buttons(driver_control_button_t button, uint32_t now_ms, floa
 static void update_lights(uint32_t now_ms, const tracker_output_t *tracked,
                           const beat_clock_output_t *beat)
 {
-    // TODO 11: Delay, Tremolo, Click and Hold: fully on or off, from settings and tempo.held
+    // These show what the player switched on
+    driver_control_set_led(DRIVER_CONTROL_LED_DELAY, settings.delay_on ? 1.0f : 0.0f);
+    driver_control_set_led(DRIVER_CONTROL_LED_TREMOLO, settings.tremolo_on ? 1.0f : 0.0f);
+    driver_control_set_led(DRIVER_CONTROL_LED_CLICK, settings.click_on ? 1.0f : 0.0f);
+    driver_control_set_led(DRIVER_CONTROL_LED_HOLD, settings.beat.held ? 1.0f : 0.0f);
 
-    // TODO 12: work out what is going on:
-    //   running  held, or the tracker is active: there is a real tempo
-    //   locked   the tracker is active and its state is TRACKER_PLAYING: it hears a beat now
-    // The Beat light: controls_beat_light, with beat's phase and bpm. It is sure if held or locked
+    // running: there is a real tempo, not only the starting one
+    // locked:  the pedal follows somebody who is playing now. active alone is not enough: the beat
+    //          carries on for a moment after the playing stops
+    bool running = settings.beat.held || tracked->active;
+    bool locked = tracked->active && tracked->state == TRACKER_PLAYING;
 
-    // TODO 13: the tempo to compare the playing with:
-    //   held                held_bpm
-    //   not held, locked    controls_settled_update with the tracker's bpm
-    //   neither             none (0)
-    // While held, or not running, also set settled back to all zeros
+    // Beat: flashes with the beat that the effects use, which is not the tracker's while the tempo
+    // is held. A held tempo cannot get lost, so it is always sure
+    bool sure = settings.beat.held || locked;
+    float brightness = controls_beat_light(running, sure, beat->phase, beat->bpm);
+    driver_control_set_led(DRIVER_CONTROL_LED_BEAT, brightness);
 
-    // TODO 14: Slower and Faster: controls_drift_lights_update. It is valid only if locked. Call
-    // controls_drift only then too: without a tempo to compare with it would divide by 0
-    (void)now_ms;
-    (void)tracked;
-    (void)beat;
-    (void)settled;
-    (void)drift_lights;
+    // Following has ended: forget the settled tempo, so that the next time starts fresh
+    if (settings.beat.held || !running) {
+        settled = (controls_settled_t){0};
+    }
+
+    // The tempo to compare the playing with: the held one, or while following, the player's own
+    // steady tempo. Not the tracker's: that is the playing, so there would never be any drift
+    float reference = 0.0f;
+    if (settings.beat.held) {
+        reference = settings.beat.held_bpm;
+    } else if (locked) {
+        reference = controls_settled_update(&settled, now_ms, tracked->bpm);
+    }
+
+    // Slower and Faster: only while locked, or there is no playing to compare. Update them on every
+    // call, so that they also go off
+    float drift = locked ? controls_drift(tracked->bpm, reference) : 0.0f;
+    int side = controls_drift_lights_update(&drift_lights, locked, drift);
+    driver_control_set_led(DRIVER_CONTROL_LED_SLOWER, side < 0 ? 1.0f : 0.0f);
+    driver_control_set_led(DRIVER_CONTROL_LED_FASTER, side > 0 ? 1.0f : 0.0f);
 }
 
 /**
@@ -220,20 +246,27 @@ static void controls_task(void *arg)
         if (driver_control_read(&state) != ESP_OK)
             continue;
 
-        // TODO 15: peek (xQueuePeek, without waiting) at links->tempo into tracked, and at
-        // links->beat into beat. Set tracked_bpm to the tracker's bpm, but only if it is active
-        float tracked_bpm = 0.0f;
+        // The newest tempo and beat, without waiting for them. Without a beat, the tracker's bpm
+        // means nothing, so use 0, which the controls functions take as no beat
+        xQueuePeek(links->tempo, &tracked, 0);
+        xQueuePeek(links->beat, &beat, 0);
+        float tracked_bpm = tracked.active ? tracked.bpm : 0.0f;
 
+        // What the player does. This changes settings, tempo and click_volume
         update_knobs(state.pot);
         update_switches(state.switch_down, now_ms, tracked_bpm);
         update_buttons(state.button, now_ms, tracked_bpm);
 
-        // TODO 16: copy the rest into settings: click_level (controls_click_level), and from
-        // tempo: beat.held, beat.held_bpm, beat.start_bpm and hint_bpm. Then send it with
-        // xQueueOverwrite to links->settings
-        (void)links;
-        (void)settings;
+        // Put the results in settings, and share a copy of it. Overwriting never waits, and only
+        // the newest settings matter
+        settings.click_level = controls_click_level(click_volume);
+        settings.beat.held = tempo.held;
+        settings.beat.held_bpm = tempo.held_bpm;
+        settings.beat.start_bpm = tempo.start_bpm;
+        settings.hint_bpm = tempo.hint_bpm;
+        xQueueOverwrite(links->settings, &settings);
 
+        // Last, because the lights show the new settings
         update_lights(now_ms, &tracked, &beat);
     }
 }

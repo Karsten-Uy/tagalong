@@ -68,6 +68,8 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 | A nudge does not wrap the phase, but a lock does | Wrapping a nudge across 0 or 1 would skip or repeat a beat. A lock is a deliberate jump, so there is no beat to protect |
 | Wrapping uses `x - floorf(x)`, not `fmodf` | `fmodf` keeps the sign, so -0.25 would stay -0.25 instead of becoming 0.75. C's `%` only works on integers |
 | The on/off state is decided inside `tracker_tick`, before the beat moves | Its timers count calls, so they need a steady rate even when a measurement is late. Going first means no beat goes out after the playing has stopped |
+| `state` (is somebody playing?) and `active` (is there a beat?) are separate outputs | They change at different times: you can play without a beat found yet, and the beat carries on for a moment after you stop. `state` looks only at the novelty's energy, and `active` at whether the measured tempos agree. "Following you now" is both: `active` and `TRACKER_PLAYING` |
+| The state machine does not stay in WARMUP until there is a beat | WARMUP only checks that the playing is real. Tempos are already collected during it, so a clear rhythm locks as soon as it ends. Waiting there for a beat would make pauses worse: WARMUP goes back to SILENT at the first quiet moment and the collected tempos are lost, while PLAYING has a lower limit and a cooldown. A longer WARMUP would delay every lock |
 | Tempos must agree with their median, not their mean | One wrong tempo pulls the mean towards itself, but hardly moves the median |
 
 How late measurements are handled:

@@ -83,3 +83,4 @@ Where should a constant that sets how something behaves be defined?
 - for naming variables, should they follow the type when they are clearly meant to represent something with a suffix. click_switch as hold in task_controls is confusing me
 - should controls_tempo_check_hold return a bool instea dof storing the result as state in tempo
 - should comments  go at the end of lines or on top or bottom of lines, for control statements this is especially confusing
+- should simple 1 line if statements have brackets

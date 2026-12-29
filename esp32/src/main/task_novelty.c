@@ -11,7 +11,9 @@
 static novelty_t *novelty;
 static tracker_t *tracker;
 static midi_clock_t *midi_clock;
+static beat_clock_t *beat_clock;
 static float block[AUDIO_BLOCK_SAMPLES];
+static pedal_settings_t settings = {.beat.start_bpm = TEMPO_MIN_BPM}; // until the first one arrives
 
 /**
   Send what the MIDI clock wants to send for this frame.
@@ -20,8 +22,10 @@ static float block[AUDIO_BLOCK_SAMPLES];
  */
 static void send_midi(const midi_clock_output_t *midi)
 {
-    if (midi->stop)  driver_midi_send(DRIVER_MIDI_STOP, 0.0f);
-    if (midi->start) driver_midi_send(DRIVER_MIDI_START, 0.0f);
+    if (midi->stop)
+        driver_midi_send(DRIVER_MIDI_STOP, 0.0f);
+    if (midi->start)
+        driver_midi_send(DRIVER_MIDI_START, 0.0f);
     for (int i = 0; i < midi->tick_count; i++) {
         driver_midi_send(DRIVER_MIDI_TICK, midi->delay_sec[i]);
     }
@@ -36,16 +40,28 @@ static void send_midi(const midi_clock_output_t *midi)
  */
 static void process_frame(task_links_t *links, float value)
 {
+    xQueuePeek(links->settings, &settings, 0);
+
     // Advance the beat by 1 frame
     tracker_output_t out;
     tracker_tick(tracker, value, &out);
 
+    // make the beat clock tick
+    beat_clock_tracked_t tracked = {
+        .active = out.active,
+        .beat = out.beat,
+        .phase = out.phase,
+        .bpm = out.bpm,
+    };
+    beat_clock_output_t beat_clock_out;
+    beat_clock_tick(beat_clock, &tracked, &settings.beat, &beat_clock_out);
+
     // Make the MIDI clock beat
     midi_clock_beat_t cur_beat = {
         .active = out.active,
-        .beat   = out.beat,
-        .phase  = out.phase,
-        .bpm    = out.bpm,
+        .beat = out.beat,
+        .phase = out.phase,
+        .bpm = out.bpm,
     };
     midi_clock_output_t midi_clock_out;
     midi_clock_tick(midi_clock, &cur_beat, &midi_clock_out);
@@ -57,7 +73,7 @@ static void process_frame(task_links_t *links, float value)
     static uint32_t frames = 0;
     novelty_frame_t frame = {
         .novelty = value,
-        .reset   = frames % TEMPOGRAM_UPDATE_FRAMES == 0 && out.state == TRACKER_SILENT,
+        .reset = frames % TEMPOGRAM_UPDATE_FRAMES == 0 && out.state == TRACKER_SILENT,
     };
     frames++;
     if (xQueueSend(links->frames, &frame, 0) != pdTRUE) {
@@ -89,7 +105,8 @@ static void novelty_task(void *arg)
 
         // Sleep until there is a whole block
         size_t received = xStreamBufferReceive(links->blocks, block, sizeof(block), portMAX_DELAY);
-        if (received != sizeof(block)) continue;
+        if (received != sizeof(block))
+            continue;
 
         // Determine novelty with the currently received data
         float value;
@@ -104,42 +121,42 @@ static void novelty_task(void *arg)
 
 esp_err_t task_novelty_start(task_links_t *links)
 {
-    // Create the novelty and the tracker from app_config.h. If either is NULL, return
-    // ESP_ERR_INVALID_ARG
-
     // Create novelty object
     novelty_config_t novelty_config = {
         .hop_samples = STFT_HOP_SAMPLES,
     };
     novelty = novelty_create(&novelty_config);
-    if (novelty == NULL) return ESP_ERR_INVALID_ARG;
+    if (novelty == NULL)
+        return ESP_ERR_INVALID_ARG;
 
     // Create MIDI clock object
     midi_clock_config_t midi_clock_config = {
-        .frame_sec     = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ,
+        .frame_sec = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ,
     };
     midi_clock = midi_clock_create(&midi_clock_config);
-    if (midi_clock == NULL) return ESP_ERR_INVALID_ARG;
+    if (midi_clock == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    // Create the beat clock
+    beat_clock_config_t beat_clock_config = {
+        .frame_sec = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ,
+    };
+    beat_clock = beat_clock_create(&beat_clock_config);
 
     // Create tracker object
     tracker_config_t tracker_config = {
-        .frame_sec     = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ,
+        .frame_sec = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ,
         .update_frames = TEMPOGRAM_UPDATE_FRAMES,
         .tempo_min_bpm = TEMPO_MIN_BPM,
         .tempo_max_bpm = TEMPO_MAX_BPM,
-        .on_level      = TRACKER_ON_LEVEL,
+        .on_level = TRACKER_ON_LEVEL,
     };
     tracker = tracker_create(&tracker_config);
-    if (tracker == NULL) return ESP_ERR_INVALID_ARG;
+    if (tracker == NULL)
+        return ESP_ERR_INVALID_ARG;
 
     // Create the task
-    BaseType_t ok = xTaskCreatePinnedToCore(
-        novelty_task,
-        "novelty",
-        NOVELTY_TASK_STACK_BYTES,
-        links,
-        NOVELTY_TASK_PRIORITY,
-        NULL,
-        NOVELTY_TASK_CORE);
+    BaseType_t ok = xTaskCreatePinnedToCore(novelty_task, "novelty", NOVELTY_TASK_STACK_BYTES,
+                                            links, NOVELTY_TASK_PRIORITY, NULL, NOVELTY_TASK_CORE);
     return ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

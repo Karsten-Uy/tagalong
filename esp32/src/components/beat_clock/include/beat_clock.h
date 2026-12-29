@@ -25,26 +25,26 @@ typedef struct {
 
 // The tracker's beat at this frame. The same fields as in tracker_output_t
 typedef struct {
-    bool  active; // false: there is no beat; ignore the fields below
-    bool  beat;   // true: a beat fell inside this frame
-    float phase;  // cycles since the last beat, 0 to 1; can dip just below 0
+    bool active; // false: there is no beat; ignore the fields below
+    bool beat;   // true: a beat fell inside this frame
+    float phase; // cycles since the last beat, 0 to 1; can dip just below 0
     float bpm;
 } beat_clock_tracked_t;
 
 // What the player wants
 typedef struct {
-    bool     held;
-    float    held_bpm;  // above 0 while held
-    float    start_bpm; // above 0; used when there is nothing to follow
+    bool held;
+    float held_bpm;     // above 0 while held
+    float start_bpm;    // above 0; used when there is nothing to follow
     uint32_t tap_count; // one higher at each tap that sets the beat; starts at 0
-    float    tap_phase; // where in the beat that tap was, 0 to 1. 0 = on the beat
+    float tap_phase;    // where in the beat that tap was, 0 to 1. 0 = on the beat
 } beat_clock_settings_t;
 
 typedef struct {
-    bool  following; // true: this is the tracker's beat; false: the clock's own
-    bool  beat;      // true: a beat fell inside this frame. Never together with jumped
-    bool  jumped;    // true: the phase moved to a new place
-    float phase;     // cycles since the last beat, 0 to 1; can dip just below 0
+    bool following; // true: this is the tracker's beat; false: the clock's own
+    bool beat;      // true: a beat fell inside this frame. Never together with jumped
+    bool jumped;    // true: the phase moved to a new place
+    float phase;    // cycles since the last beat, 0 to 1; can dip just below 0
     float bpm;
 } beat_clock_output_t;
 

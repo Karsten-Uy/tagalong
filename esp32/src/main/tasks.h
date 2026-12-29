@@ -1,13 +1,13 @@
 #pragma once
-#include <stdatomic.h>
-#include <stdbool.h>
-#include <stdint.h>
 #include "beat_clock.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/stream_buffer.h"
 #include "fx_note.h"
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stdint.h>
 
 /*
   The tasks, and what they pass to each other:
@@ -26,33 +26,34 @@
 // One frame, from the novelty task to the tempogram task
 typedef struct {
     float novelty;
-    bool  reset; // true: nobody is playing, so forget the old section before this frame
+    bool reset;     // true: nobody is playing, so forget the old section before this frame
+    float hint_bpm; // the tempo to prefer; 0 = none
 } novelty_frame_t;
 
 // What the player wants, from the knobs, switches and buttons
 typedef struct {
-    float     mix; // for the effects: see the setters in fx_delay.h and fx_tremolo.h
-    float     feedback;
-    float     depth;
+    float mix; // for the effects: see the setters in fx_delay.h and fx_tremolo.h
+    float feedback;
+    float depth;
     fx_note_t note;
-    bool      delay_on;
-    bool      tremolo_on;
-    bool      click_on;
-    float     click_level; // loudest sample of the click, 0 to 1
+    bool delay_on;
+    bool tremolo_on;
+    bool click_on;
+    float click_level; // loudest sample of the click, 0 to 1
 
-    beat_clock_settings_t beat;        // held and starting tempo, and the taps
-    float                 hint_bpm;    // the last tempo the player set; 0 = none yet
-    uint32_t              reset_count; // one higher each time the player asks to listen again
+    beat_clock_settings_t beat; // held and starting tempo, and the taps
+    float hint_bpm;             // the last tempo the player set; 0 = none yet
+    uint32_t reset_count;       // one higher each time the player asks to listen again
 } pedal_settings_t;
 
 typedef struct {
-    StreamBufferHandle_t blocks;       // float samples, one block at a time
-    QueueHandle_t        frames;       // novelty_frame_t
-    QueueHandle_t        measurements; // tracker_measurement_t, only the newest
-    QueueHandle_t        tempo;        // tracker_output_t, only the newest. Read it with
-                                       // xQueuePeek, which leaves it there for the others
-    QueueHandle_t        beat;         // beat_clock_output_t, only the newest. Peek at it too
-    QueueHandle_t        settings;     // pedal_settings_t, only the newest. Peek at it too
+    StreamBufferHandle_t blocks; // float samples, one block at a time
+    QueueHandle_t frames;        // novelty_frame_t
+    QueueHandle_t measurements;  // tracker_measurement_t, only the newest
+    QueueHandle_t tempo;         // tracker_output_t, only the newest. Read it with
+                                 // xQueuePeek, which leaves it there for the others
+    QueueHandle_t beat;          // beat_clock_output_t, only the newest. Peek at it too
+    QueueHandle_t settings;      // pedal_settings_t, only the newest. Peek at it too
 
     // Counts since start-up. All should stay 0
     atomic_uint dropped_blocks; // the novelty task fell behind

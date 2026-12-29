@@ -10,7 +10,7 @@ extern "C" {
   Delay: repeats the sound, with the time between repeats set by the tempo.
 
   Changes to the settings are smoothed, so none of them can click. Not
-  thread-safe: call everything from the audio task only.
+  thread-safe: use a delay from one task only.
 */
 
 typedef struct fx_delay fx_delay_t;
@@ -21,7 +21,7 @@ typedef struct {
 } fx_delay_config_t;
 
 /**
-  Create a delay, set to an eighth note at 120 bpm, half mix, half feedback, on.
+  Create a delay, turned on, with the settings at the DELAY_DEFAULT values in fx_priv.h.
   Allocates memory, so call it during setup.
 
   @param config  Settings; only needs to stay valid during this call

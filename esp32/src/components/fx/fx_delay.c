@@ -15,8 +15,9 @@ struct fx_delay {
     float cross_threshold;   // samples; a change in delay time this large crossfades
     float cross_step;        // how much cross_gain rises per sample
 
-    // Past audio, a ring buffer. Allocated on its own, because at 4 s it only fits
-    // in the external memory, and the rest of this struct should stay in the fast one
+    // Past audio, a ring buffer. Allocated on its own, because FX_NOTE_MAX_BEATS of
+    // audio only fit in the external memory, and the rest of this struct should stay in the
+    // fast one
     float *buffer;
     int    buffer_length;
     int    buffer_index;     // where the next sample goes

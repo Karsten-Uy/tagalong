@@ -63,8 +63,7 @@ void tracker_destroy(tracker_t *tracker);
 
 /**
   Let go of the beat and find a new one, for when it followed the wrong tempo. It still knows
-  whether somebody is playing, so it can lock again as soon as the last few tempos agree. To
-  forget what was played as well, also call tempogram_reset.
+  whether somebody is playing, so it can lock again as soon as the last few tempos agree.
 
   @param tracker  The tracker
  */

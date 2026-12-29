@@ -14,7 +14,7 @@ extern "C" {
     neither                    the starting tempo
 
   While it is not following, it keeps the beat going by itself, from where the beat was.
-  Not thread-safe: call everything from the task that runs the tracker.
+  Not thread-safe: use a clock from one task only.
 */
 
 typedef struct beat_clock beat_clock_t;
@@ -43,7 +43,7 @@ typedef struct {
 typedef struct {
     bool  following; // true: this is the tracker's beat; false: the clock's own
     bool  beat;      // true: a beat fell inside this frame. Never together with jumped
-    bool  jumped;    // true: the phase moved to a new place, so call midi_clock_relock
+    bool  jumped;    // true: the phase moved to a new place
     float phase;     // cycles since the last beat, 0 to 1; can dip just below 0
     float bpm;
 } beat_clock_output_t;
@@ -64,7 +64,7 @@ beat_clock_t *beat_clock_create(const beat_clock_config_t *config);
 void beat_clock_destroy(beat_clock_t *clock);
 
 /**
-  Move on by one frame. Call once per frame, right after tracker_tick.
+  Move on by one frame. Call once per frame.
 
   @param clock     The clock
   @param tracked   The tracker's beat at this frame
@@ -75,12 +75,12 @@ void beat_clock_tick(beat_clock_t *clock, const beat_clock_tracked_t *tracked,
                      const beat_clock_settings_t *settings, beat_clock_output_t *out);
 
 /**
-  Pass on a correction from the tracker. Call after each tracker_update, in the same frame as
-  beat_clock_tick. Does nothing while the clock keeps its own beat.
+  Take over a correction of the tracker's beat. Call after beat_clock_tick, in the same
+  frame. Does nothing while the clock keeps its own beat.
 
   @param clock    The clock
   @param tracked  The tracker's beat after the correction
-  @param jumped   What tracker_update returned
+  @param jumped   true if the correction moved the phase to a new place
   @param out      The output of beat_clock_tick, corrected here
  */
 void beat_clock_correct(beat_clock_t *clock, const beat_clock_tracked_t *tracked, bool jumped,

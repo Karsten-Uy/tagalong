@@ -1,6 +1,6 @@
 #pragma once
 
-#define TRACKER_ENERGY_MAX_FRAMES 256 // 1.5 s at 172 frames per second
+#define TRACKER_ENERGY_MAX_FRAMES 256 // room for ENERGY_WINDOW_SEC
 
 /**
   How much has been played lately: the sum of novelty^2 over the last few

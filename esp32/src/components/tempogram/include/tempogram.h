@@ -7,8 +7,8 @@ extern "C" {
 #endif
 
 /**
-  Tempogram: measures the tempo of the last 5 s of novelty, and where the beat
-  was. It only measures; the tracker turns the measurements into a steady beat.
+  Tempogram: measures the tempo of the last WINDOW_SEC of novelty, and where the beat
+  was. It only measures, and does not keep a beat going in between.
 
   A "frame" is one novelty value (one STFT hop). Frame 0 is the first
   tempogram_process call. Not thread-safe: use a tempogram_t from one task only.
@@ -49,7 +49,7 @@ void tempogram_destroy(tempogram_t *tempogram);
 
 /**
   Add one frame. Call once for every novelty value. The first measurement comes
-  after 5 s, and then there is one every update_frames.
+  after WINDOW_SEC, and then there is one every update_frames.
 
   Calls that return true do all the work and take much longer than the others.
 
@@ -62,9 +62,8 @@ bool tempogram_process(tempogram_t *tempogram, float novelty, tempogram_measurem
 
 /**
   Forget what was played, so that the next section does not inherit the tempo of
-  the last one. Call on every update while nobody is playing. There are no
-  measurements until the 5 s window is full again, because fewer beats can give a
-  wrong tempo.
+  the last one. There are no measurements until the window of WINDOW_SEC is
+  full again, because fewer beats can give a wrong tempo.
 
   @param tempogram  The tempogram
  */
@@ -78,7 +77,8 @@ void tempogram_reset(tempogram_t *tempogram);
   Call it only when the hint changes: it works out a value for every tempo.
 
   @param tempogram  The tempogram
-  @param bpm        The expected tempo, or 0 for no hint, which prefers tempos near 100 bpm
+  @param bpm        The expected tempo, or 0 for no hint, which prefers tempos near
+                    BIAS_CENTRE_BPM
  */
 void tempogram_set_hint(tempogram_t *tempogram, float bpm);
 

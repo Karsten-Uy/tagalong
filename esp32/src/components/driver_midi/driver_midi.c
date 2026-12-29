@@ -8,8 +8,8 @@
 static const char *TAG = "driver_midi";
 
 // Each waiting message has a timer of its own, so that nothing has to be shared between
-// the task that calls driver_midi_send and the one that runs the timers. At most 4 ticks,
-// a Start and a Stop come out of one frame, and they are gone one frame later
+// the task that calls driver_midi_send and the one that runs the timers. There must be room
+// for one frame: MIDI_CLOCK_MAX_TICKS, a Start and a Stop. They are gone one frame later
 #define NUM_SLOTS 8
 
 typedef struct {

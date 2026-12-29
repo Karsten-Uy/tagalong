@@ -4,8 +4,8 @@ import math
 
 NOTES = [("♩", 2), ("♪.", 3), ("♪", 4), ("trip", 5)]  # name, and its number in fx_note_t
 
-MIX_MAX = 0.6
-REPEATS_MAX = 66        # until 60 dB quieter; this many is a feedback of 0.9
+KNOB_MIX_MAX = 0.6
+KNOB_REPEATS_MAX = 66   # until 60 dB quieter
 KNOB_DEAD_ZONE = 0.02   # at each end, so that fully left is really 0
 NOTE_OVERLAP = 0.02     # how far past a border the Note knob must go before it changes
 
@@ -39,13 +39,13 @@ def knob(turn):
 
 
 def mix(turn):
-    return MIX_MAX * knob(turn)
+    return KNOB_MIX_MAX * knob(turn)
 
 
 def feedback(turn):
     """Equal turns multiply the number of repeats by the same amount."""
     turn = knob(turn)
-    return 10 ** (-3 / REPEATS_MAX ** turn) if turn > 0 else 0.0
+    return 10 ** (-3 / KNOB_REPEATS_MAX ** turn) if turn > 0 else 0.0
 
 
 def note_index(turn, current):
@@ -191,7 +191,7 @@ class PeakHold:
 
 
 def click_level(volume):
-    """Loudness of the click for volume 0 to 9: 3 dB per step, and 0 is silent."""
+    """Loudness of the click for volume 0 to VOLUME_MAX. 0 is silent."""
     return 0.25 * 10 ** (3 * (volume - VOLUME_START) / 20) if volume else 0.0
 
 

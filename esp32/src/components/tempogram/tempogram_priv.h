@@ -8,14 +8,14 @@
 
 // Window
 #define WINDOW_SEC         5.0f
-#define WINDOW_MAX_FRAMES  1536   // room for WINDOW_SEC; 861 are used
+#define WINDOW_MAX_FRAMES  1536   // room for WINDOW_SEC
 
 // Tempo grid
 #define TEMPO_STEP_BPM     1.0f
-#define TEMPO_MAX_BINS     256    // 161 are used, for 60 to 220 bpm
+#define TEMPO_MAX_BINS     256    // room for the tempo range, in steps of TEMPO_STEP_BPM
 
 // Autocorrelation
-#define ACF_MAX_LAGS       256    // 128 are used
+#define ACF_MAX_LAGS       256    // room for one beat at the slowest tempo, in frames
 
 // Bias: tempos near the centre are more likely
 #define BIAS_CENTRE_BPM    100.0f // until tempogram_set_hint

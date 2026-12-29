@@ -1,0 +1,57 @@
+#pragma once
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+  What the position of each knob means. turn is always 0 = fully left to 1 = fully right.
+*/
+
+#define CONTROLS_NOTE_COUNT   4 // positions of the Note knob
+#define CONTROLS_VOLUME_MAX   9 // the click's volume goes from 0 to this
+#define CONTROLS_VOLUME_START 5 // at power-on
+
+/**
+  A plain knob, such as Depth.
+
+  @param turn  The knob's position
+  @return 0 to 1. A little way in from each end already gives exactly 0 or 1
+ */
+float controls_knob(float turn);
+
+/**
+  @param turn  The Mix knob's position
+  @return How loud the repeats are in the mix, 0 to KNOB_MIX_MAX
+ */
+float controls_mix(float turn);
+
+/**
+  Equal turns multiply the number of repeats by the same amount, which sounds even.
+
+  @param turn  The Feedback knob's position
+  @return How loud each repeat is next to the one before it. 0 = no repeats; fully right gives
+          KNOB_REPEATS_MAX of them
+ */
+float controls_feedback(float turn);
+
+/**
+  Which position the Note knob is in. Near a border it stays where it was, so
+  that a noisy reading cannot switch back and forth.
+
+  @param turn     The Note knob's position
+  @param current  What this returned last time; start with 0
+  @return 0 to CONTROLS_NOTE_COUNT - 1, in this order: quarter, dotted eighth, eighth,
+          eighth triplet
+ */
+int controls_note_index(float turn, int current);
+
+/**
+  @param volume  0 to CONTROLS_VOLUME_MAX
+  @return Loudness of the click: CLICK_STEP_DB per step, and 0 is silent
+ */
+float controls_click_level(int volume);
+
+#ifdef __cplusplus
+}
+#endif

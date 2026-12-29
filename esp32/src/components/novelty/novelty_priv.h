@@ -13,4 +13,4 @@
 #define LOG_GAMMA           1.0f // higher brings out quiet sounds more
 
 // Local mean
-#define MEAN_FRAMES         20   // 116 ms
+#define MEAN_FRAMES         20

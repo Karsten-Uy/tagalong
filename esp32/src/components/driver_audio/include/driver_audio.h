@@ -32,7 +32,7 @@ esp_err_t driver_audio_init(const driver_audio_config_t *config);
 /**
   Play one block of mono audio on both output channels.
 
-  Blocks until there is room for the samples, which paces the calling task.
+  Blocks until there is room for the samples.
   Do not call from an interrupt.
 
   @param block        Samples from -1 to 1; values outside are clipped

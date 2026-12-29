@@ -6,10 +6,11 @@ extern "C" {
 #endif
 
 /**
-  MIDI clock: turns the tracker's beat into 24 ticks per beat, plus Start and Stop.
+  MIDI clock: turns the tracker's beat into MIDI_CLOCK_TICKS_PER_BEAT ticks per beat, plus
+  Start and Stop.
 
   It only works out what to send and when. Sending it over USB is up to the driver.
-  Not thread-safe: call everything from the task that runs the tracker.
+  Not thread-safe: use a clock from one task only.
 */
 
 #define MIDI_CLOCK_TICKS_PER_BEAT 24 // fixed by the MIDI standard
@@ -53,7 +54,7 @@ midi_clock_t *midi_clock_create(const midi_clock_config_t *config);
 void midi_clock_destroy(midi_clock_t *clock);
 
 /**
-  Tell the clock that the phase jumped to a new beat (tracker_update returned true).
+  Tell the clock that the phase jumped to a new beat.
   Call before the next midi_clock_tick. The count carries on, so the receiver does
   not go back to the start of its song: the next tick waits until the phase gets
   there, at most one beat. Does nothing while stopped.
@@ -64,7 +65,7 @@ void midi_clock_destroy(midi_clock_t *clock);
 void midi_clock_relock(midi_clock_t *clock, float phase);
 
 /**
-  Move on by one frame. Call once per frame, right after tracker_tick.
+  Move on by one frame. Call once per frame.
 
   Start goes out as soon as there is a beat to follow, and the first tick on the
   next beat, because a receiver takes the first tick after Start as beat 1.

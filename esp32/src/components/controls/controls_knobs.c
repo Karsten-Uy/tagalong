@@ -1,0 +1,64 @@
+#include "controls_knobs.h"
+#include "controls_priv.h"
+#include "dsp_math.h"
+#include <math.h>
+
+/**
+  @param db  A change in loudness, in decibels
+  @return The factor to multiply the sound by: 1 for 0 dB
+ */
+static float controls_db_to_gain(float db)
+{
+    return powf(10.0f, db / 20.0f); // the definition of a decibel
+}
+
+float controls_knob(float turn)
+{
+    return dsp_clamp((turn - KNOB_DEAD_ZONE) / (1 - 2 * KNOB_DEAD_ZONE), 0.0f, 1.0f);
+}
+
+float controls_mix(float turn) { return KNOB_MIX_MAX * controls_knob(turn); }
+
+float controls_feedback(float turn)
+{
+    // Fully left is really off. The formula below would still give one very quiet repeat
+    float feedback_turn = controls_knob(turn);
+    if (feedback_turn == 0.0f)
+        return 0.0f;
+
+    // How many repeats to hear. As a power, equal turns multiply it by the same amount
+    float repeats = powf(KNOB_REPEATS_MAX, feedback_turn);
+
+    // Spread the whole fade evenly over them: this is how much quieter each one gets
+    return controls_db_to_gain(REPEATS_FADE_DB / repeats);
+}
+
+int controls_note_index(float turn, int current)
+{
+    // The part of the turn that belongs to the current position. All parts are equally wide
+    float position_low = current / (float)CONTROLS_NOTE_COUNT;
+    float position_high = (current + 1.0f) / (float)CONTROLS_NOTE_COUNT;
+
+    // Stay here until the knob is clearly past a border. Right on a border, a noisy reading
+    // would otherwise switch back and forth
+    if (turn >= position_low - NOTE_OVERLAP && turn <= position_high + NOTE_OVERLAP) {
+        return current;
+    }
+
+    // Moved to another position: find the one that turn is in. Fully right still belongs to
+    // the last one
+    int position = (int)(turn * CONTROLS_NOTE_COUNT);
+    return position < CONTROLS_NOTE_COUNT ? position : CONTROLS_NOTE_COUNT - 1;
+}
+
+float controls_click_level(int volume)
+{
+    // Volume 0 is really off. The formula below would only make it quiet
+    if (volume == 0)
+        return 0.0f;
+
+    // Each step away from CONTROLS_VOLUME_START, up or down, is CLICK_STEP_DB. In dB, because
+    // equal steps in dB sound equally big
+    int steps = volume - CONTROLS_VOLUME_START;
+    return CLICK_LEVEL_START * controls_db_to_gain(steps * CLICK_STEP_DB);
+}

@@ -8,7 +8,7 @@ struct midi_clock {
     float frame_sec;
     bool  running;   // Start has been sent, and no Stop since
     int   next_tick; // the next tick to send, counted from the last beat. 0 is the beat
-                     // itself, and 24 the next beat
+                     // itself, and MIDI_CLOCK_TICKS_PER_BEAT the next beat
 };
 
 // ---- Helpers ----------------------------------------------------------------

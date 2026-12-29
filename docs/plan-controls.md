@@ -99,7 +99,11 @@ Port controls.py class by class, with the same names and numbers. No hardware, n
 |---|---|
 | `Tempo` | Tap / Hold and the BPM buttons. The most logic, so do it first |
 | `PeakHold`, `SettledTempo` | Python keeps a growing list. Use a fixed array with one value per 100 ms: 20 and 80 values |
-| `knob`, `mix`, `feedback`, `note_index`, `RepeatButton`, `click_level`, `drift`, `DriftLights`, `locked`, `beat_light` | Straight across |
+| `HoldSwitch`, `RepeatButton`, `knob`, `mix`, `feedback`, `note_index`, `click_level`, `drift`, `DriftLights`, `beat_light` | Straight across. `Tempo` uses `HoldSwitch` for its long press |
+| `locked` | Not ported: it is only `active && state == TRACKER_PLAYING`, which `task_controls.c` can write itself |
+
+Four files in one component: `controls_buttons`, `controls_tempo`, `controls_knobs`, `controls_status`.
+Times are whole milliseconds, because a `float` of seconds gets too coarse after a day.
 
 **Done when** every test in `test_controls.py` also passes in C.
 

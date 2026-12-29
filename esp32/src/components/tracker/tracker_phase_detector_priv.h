@@ -29,13 +29,13 @@ typedef struct {
 void tracker_phase_detector_init(tracker_phase_detector_t *pd, float frame_sec, float tau_sec);
 
 /**
-  Forget the history. Call whenever the NCO locks or stops, because the history
-  only makes sense for the old phase.
+  Forget the history, which only makes sense for the phase it was measured
+  against.
  */
 void tracker_phase_detector_reset(tracker_phase_detector_t *pd);
 
 /**
-  Add one frame. Call after the NCO's tick, while the NCO is running.
+  Add one frame.
 
   @param pd         The phase detector
   @param novelty    This frame's novelty value, 0 or above

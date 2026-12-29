@@ -21,7 +21,7 @@ for the limits.
 #include "tempogram.h"
 #include "tracker.h"
 
-#define TEST_FRAMES     2584    // 15 s: the 5 s window fills, the tracker locks, then follows
+#define TEST_FRAMES     2584    // the tempogram window fills, the tracker locks, then follows
 #define TEST_BPM        100.0f
 #define BURST_AMPLITUDE 0.5f
 #define BURST_TAU_SEC   0.03f   // how fast each burst fades out

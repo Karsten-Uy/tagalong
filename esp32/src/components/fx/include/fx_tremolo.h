@@ -10,8 +10,8 @@ extern "C" {
   Tremolo: turns the volume down and up again, once per note, loudest on the beat.
 
   Unlike the delay it needs to know where the beat is, not only how fast it goes.
-  The volume is smoothed, so no setting can click. Not thread-safe: call
-  everything from the audio task only.
+  The volume is smoothed, so no setting can click. Not thread-safe: use a
+  tremolo from one task only.
 */
 
 typedef struct fx_tremolo fx_tremolo_t;
@@ -21,8 +21,8 @@ typedef struct {
 } fx_tremolo_config_t;
 
 /**
-  Create a tremolo, set to an eighth note at 120 bpm, half depth, on. Allocates
-  memory, so call it during setup.
+  Create a tremolo, turned on, with the settings at the TREMOLO_DEFAULT values in
+  fx_priv.h. Allocates memory, so call it during setup.
 
   @param config  Settings; only needs to stay valid during this call
   @return The tremolo, or NULL if the settings are invalid or memory ran out

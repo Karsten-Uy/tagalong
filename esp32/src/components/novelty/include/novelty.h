@@ -16,7 +16,7 @@ extern "C" {
 typedef struct novelty novelty_t;
 
 typedef struct {
-    int hop_samples; // new samples per frame; must divide evenly into the window (1024)
+    int hop_samples; // new samples per frame; must divide evenly into STFT_WINDOW_SAMPLES
 } novelty_config_t;
 
 /**

@@ -9,8 +9,8 @@
 static const char *TAG = "driver_control";
 
 #define ADC_READS       8  // averaged for each value, because a single one is noisy
-#define SWITCH_IGNORE   3  // reads (30 ms) to ignore a switch for after it changes, while it bounces
-#define BUTTON_READS    3  // equal reads in a row (30 ms) before a button counts
+#define SWITCH_IGNORE   3  // reads to ignore a switch for after it changes, while it bounces
+#define BUTTON_READS    3  // equal reads in a row before a button counts
 
 #define LED_FREQ_HZ     5000 // too fast to see as flicker
 #define LED_BITS        10
@@ -22,7 +22,7 @@ static const int BUTTON_MAX_MV[DRIVER_CONTROL_BUTTON_NONE] = {300, 820, 1350, 19
 
 // One footswitch
 typedef struct {
-    bool down;        // what we tell the caller
+    bool down;        // the steady answer, without the bouncing
     int  ignore_left; // reads left in which it may still be bouncing
 } footswitch_t;
 

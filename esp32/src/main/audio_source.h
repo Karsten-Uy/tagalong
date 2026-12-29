@@ -15,8 +15,8 @@
 esp_err_t audio_source_init(void);
 
 /**
-  Get the next block of audio. A recording starts again when it ends. Call from the
-  audio task only.
+  Get the next block of audio. A recording starts again when it ends. Not
+  thread-safe: use it from one task only.
 
   @param block        Filled with mono samples, -1 to 1
   @param num_samples  Number of samples

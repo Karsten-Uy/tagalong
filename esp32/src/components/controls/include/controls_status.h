@@ -69,6 +69,11 @@ float controls_settled_update(controls_settled_t *settled, uint32_t now_ms, floa
 float controls_drift(float tracked_bpm, float reference_bpm);
 
 /**
+  Picks the light that shows which way the player drifts: slower, faster, or none.
+
+  A light goes on when the drift reaches DRIFT_ON, and off again only below DRIFT_OFF, so it
+  does not flicker near one limit. It also goes off when the drift changes to the other side.
+
   @param lights  The lights; start with all zeros
   @param valid   false when it is unsure how the playing compares: both go off
   @param drift   From controls_drift; ignored when not valid
@@ -84,7 +89,8 @@ int controls_drift_lights_update(controls_drift_lights_t *lights, bool valid, fl
                   lost, so the flashes are dimmer
   @param phase    Cycles since the last beat, 0 to 1; can dip just below 0
   @param bpm      The tempo, above 0
-  @return 0 to 1
+  @return Brightness, 0 = dark to 1 = full: 1 on the beat, then fading out over a few
+          BEAT_FADE_SEC. At most BEAT_DIM when not sure, and always 0 when not running
  */
 float controls_beat_light(bool running, bool sure, float phase, float bpm);
 

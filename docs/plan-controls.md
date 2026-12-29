@@ -24,11 +24,11 @@ Moves what `make esp32/pedal_sim` does onto the board.
 ## How the tasks connect
 
 ```
- controls task ──controls (newest settings)──> audio task, novelty task
+ controls task ──settings (only the newest)──> audio task, novelty task
 
  audio task ──blocks──> novelty task: novelty → tracker → beat_clock ──> MIDI clock
                                                               │
-                                                              └──tempo──> audio task, controls task
+                                                              └──tempo, beat──> audio task, controls task
 
  audio task ──peak (atomic)──> controls task
 ```
@@ -41,8 +41,9 @@ Changes to the links in `tasks.h`:
 
 | Link | Holds | Written by | Read by |
 |---|---|---|---|
-| `controls` (new) | Newest settings: mix, feedback, depth, note, delay, tremolo and click on/off, click level, held, held and starting BPM, `tap_count` | controls task, `xQueueOverwrite` | audio and novelty, `xQueuePeek` |
-| `tempo` (changed) | The `beat_clock` output, plus the tracker's `state`, `active` and BPM, and a frame number | novelty task | audio, controls task |
+| `settings` (new) | Newest settings: mix, feedback, depth, note, delay, tremolo and click on/off, click level, held, held and starting BPM, `tap_count` | controls task, `xQueueOverwrite` | audio and novelty, `xQueuePeek` |
+| `tempo` (as it is) | The tracker's output | novelty task | controls task |
+| `beat` (new) | The `beat_clock` output: the beat that the effects use. Still to add: a frame number | novelty task | audio, controls task |
 | `peak` (new) | Loudest input sample since the last look, an atomic integer | audio task raises it | controls task reads it and sets it back to 0 |
 
 - `tap_count` goes up by one at each tap that sets the beat. A counter cannot be missed or used
@@ -109,7 +110,7 @@ Times are whole milliseconds, because a `float` of seconds gets too coarse after
 
 ### 4. `task_controls.c` and the links
 
-Every 10 ms: read the driver, run `controls`, overwrite the `controls` link, set the LEDs.
+Every 10 ms: read the driver, run `controls`, overwrite the `settings` link, set the LEDs.
 
 - **Audio task:** peek at the link before each block and call the setters. They already smooth
   every change, so nothing can click.

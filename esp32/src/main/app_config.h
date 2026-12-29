@@ -50,6 +50,7 @@
 #define CONTROLS_PIN_LED_FASTER   1
 
 #define CONTROLS_POT_FULL_MV      3050 // a pot turned fully left; measure yours
+#define CONTROLS_READ_MS          10   // how often to read them; driver_control expects 10
 
 // ---- driver_midi ------------------------------------------------------------
 #define MIDI_DEVICE_NAME        "autoMD"
@@ -62,10 +63,13 @@
 #define AUDIO_TASK_PRIORITY     20
 #define AUDIO_TASK_STACK_BYTES  4096
 
-// The audio has a core to itself, so these two share the other one
+// The audio has a core to itself, so these share the other one
 #define NOVELTY_TASK_CORE           0
 #define NOVELTY_TASK_PRIORITY       10   // above the tempogram, which takes 15 ms at a time
 #define NOVELTY_TASK_STACK_BYTES    4096
+#define CONTROLS_TASK_CORE          0
+#define CONTROLS_TASK_PRIORITY      7    // between the two: the beat goes first
+#define CONTROLS_TASK_STACK_BYTES   4096
 #define TEMPOGRAM_TASK_CORE         0
 #define TEMPOGRAM_TASK_PRIORITY     5
 #define TEMPOGRAM_TASK_STACK_BYTES  4096

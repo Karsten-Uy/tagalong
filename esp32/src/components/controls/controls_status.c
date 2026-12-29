@@ -5,66 +5,121 @@
 
 int controls_peak_hold_update(controls_peak_hold_t *hold, uint32_t now_ms, float peak)
 {
-    // TODO 1: while the value being filled is HISTORY_STEP_MS old or more, go to the next one:
-    // move index on (back to 0 after the last), set that value to 0, which drops the oldest,
-    // and add HISTORY_STEP_MS to started_ms
+    // Each value in the ring covers HISTORY_STEP_MS, which is many calls. Only when that time is
+    // up, go to the next value and clear it: it still holds the oldest peak. All other calls skip
+    // this loop, so the value at index keeps what the earlier calls put there.
+    // It is a loop because a late call may have to go on by more than one value
+    while (now_ms - hold->started_ms >= HISTORY_STEP_MS) {
+        hold->index = (hold->index + 1) % CONTROLS_PEAK_COUNT;
+        hold->peak[hold->index] = 0.0f;
+        hold->started_ms += HISTORY_STEP_MS; // not now_ms: a late call must not make it longer
+    }
 
-    // TODO 2: raise the value at index to peak, if peak is louder
+    // Keep the loudest peak of all the calls that share this value, not the last one
+    hold->peak[hold->index] = fmaxf(hold->peak[hold->index], peak);
 
-    // TODO 3: return the loudest of all the values, in percent, rounded (lroundf)
-    (void)hold; (void)now_ms; (void)peak;
-    return 0;
+    // The loudest of the whole ring. The peaks are 0 to 1, so stay in float until the end: an int
+    // would cut nearly all of them down to 0
+    float loudest_peak = 0.0f;
+    for (int i = 0; i < CONTROLS_PEAK_COUNT; i++) {
+        loudest_peak = fmaxf(loudest_peak, hold->peak[i]);
+    }
+    return (int)lroundf(100.0f * loudest_peak);
 }
 
 float controls_settled_update(controls_settled_t *settled, uint32_t now_ms, float tracked_bpm)
 {
-    // TODO 4: with no settled tempo yet, or when tracked_bpm is more than NEW_TEMPO away from
-    // last_bpm (use controls_drift), start again: all zeros, with bpm = tracked_bpm.
-    // Either way, set last_bpm for the next call
+    // The first tempo, or a jump of more than NEW_TEMPO in either direction: a new song. Start
+    // again from this tempo, with an empty history
+    if (settled->bpm == 0 || fabsf(controls_drift(tracked_bpm, settled->last_bpm)) > NEW_TEMPO) {
+        *settled = (controls_settled_t){.bpm = tracked_bpm}; // all other fields become 0
+    }
 
-    // TODO 5: return bpm if the last value was stored less than HISTORY_STEP_MS ago. Not when
-    // count is 0: then there is no last value
+    // On every call, so that the next one can notice a jump
+    settled->last_bpm = tracked_bpm;
 
-    // TODO 6: store tracked_bpm at index, and now_ms in stored_ms. Move index on (back to 0
-    // after the last), and count up to CONTROLS_SETTLE_COUNT
+    // Store only one tempo per HISTORY_STEP_MS, and skip the calls in between. With an empty
+    // history there is no last one to wait for, so store the first tempo at once
+    if (settled->count > 0 && now_ms - settled->stored_ms < HISTORY_STEP_MS) {
+        return settled->bpm;
+    }
 
-    // TODO 7: once the history is full, find its highest and lowest tempo. Their order does not
-    // matter, so go through the array from the start. If highest / lowest - 1 is at most
-    // SETTLE_RANGE, the player has settled: bpm = tracked_bpm
-    (void)settled; (void)now_ms;
-    return tracked_bpm;
+    // Store this tempo. Once the ring is full, it replaces the oldest one
+    settled->recent[settled->index] = tracked_bpm;
+    settled->stored_ms = now_ms;
+    settled->index = (settled->index + 1) % CONTROLS_SETTLE_COUNT;
+    if (settled->count < CONTROLS_SETTLE_COUNT) {
+        settled->count++;
+    }
+
+    if (settled->count == CONTROLS_SETTLE_COUNT) {
+        // The history is full. Find its highest and lowest tempo: each starts at the opposite
+        // limit, so that any tempo replaces it
+        float highest_tempo = BPM_MIN;
+        float lowest_tempo = BPM_MAX;
+        for (int i = 0; i < CONTROLS_SETTLE_COUNT; i++) {
+            highest_tempo = fmaxf(highest_tempo, settled->recent[i]);
+            lowest_tempo = fminf(lowest_tempo, settled->recent[i]);
+        }
+
+        // All of them within SETTLE_RANGE: the player holds this tempo, so it is the new reference
+        if (highest_tempo / lowest_tempo - 1.0f <= SETTLE_RANGE) {
+            settled->bpm = tracked_bpm;
+        }
+    }
+
+    // The steady tempo, not tracked_bpm: the drift is measured against this
+    return settled->bpm;
 }
 
 float controls_drift(float tracked_bpm, float reference_bpm)
 {
-    // TODO 8: work in octaves, where double time is exactly 1 and half time exactly -1:
-    //   octaves = log2f(tracked / reference)
-    // Take away the nearest whole number (roundf), which removes half and double. Then turn it
-    // back into a ratio (exp2f), and subtract 1
-    (void)tracked_bpm; (void)reference_bpm;
-    return 0.0f;
+    // How far apart the tempos are, in octaves: 0 = the same, 1 = double, -1 = half
+    float octaves = log2f(tracked_bpm / reference_bpm);
+
+    // The tracker may count the same beat at double or half the tempo, which is not drift. So
+    // remove the whole octaves and keep what is left, then turn that back into a ratio.
+    // Minus 1 makes it a fraction: a ratio of 1.02 is 0.02, or 2% fast
+    return exp2f(octaves - roundf(octaves)) - 1.0f;
 }
 
 int controls_drift_lights_update(controls_drift_lights_t *lights, bool valid, float drift)
 {
-    // TODO 9: turn off (side = 0) if it is not valid, the drift is smaller than DRIFT_OFF, or it
-    // is now to the other side
+    // Turn off when it is unsure, when the drift is nearly gone, or when the wrong light is on:
+    // side and drift have opposite signs, so their product is negative
+    if (!valid || fabsf(drift) < DRIFT_OFF || drift * lights->side < 0) {
+        lights->side = 0;
+    }
 
-    // TODO 10: if it is valid and at least DRIFT_ON, turn on the side it is to. In between the
-    // two limits nothing changes, so the light does not flicker. Return side
-    (void)valid; (void)drift;
+    // Turn on the side that the drift is to. Between DRIFT_OFF and DRIFT_ON neither if changes
+    // anything for that side, so a drift that hovers around one limit does not flicker
+    if (valid && fabsf(drift) >= DRIFT_ON) {
+        if (drift < 0.0f) {
+            lights->side = -1;
+        } else {
+            lights->side = 1;
+        }
+    }
     return lights->side;
 }
 
 float controls_beat_light(bool running, bool sure, float phase, float bpm)
 {
-    // TODO 11: return 0 if there is no real tempo
+    // Without a real tempo there is no beat to show
+    if (!running) {
+        return 0;
+    }
 
-    // TODO 12: work out how long ago the beat was: the phase (dsp_wrap_phase, because it can dip
-    // below 0) times the 60 / bpm seconds in a beat. The flash is 1 on the beat and fades from
-    // there:  expf(-seconds / BEAT_FADE_SEC)
+    // How long ago the beat was: the part of the beat that has passed, times the seconds in one
+    // beat. A phase just below 0 wraps to just below 1: the next beat is still to come, so the
+    // light stays dark until then
+    float seconds = dsp_wrap_phase(phase) * 60.0f / bpm;
 
-    // TODO 13: return the flash, times BEAT_DIM if it is not sure
-    (void)running; (void)sure; (void)phase; (void)bpm;
-    return 0.0f;
+    // Full on the beat, then a fade: the jump up marks the beat, and the fade keeps the light on
+    // long enough to see. It fades by time and not by phase, so a flash looks the same at every
+    // tempo. After each BEAT_FADE_SEC, about a third (1/e) of the brightness is left
+    float flash = expf(-seconds / BEAT_FADE_SEC);
+
+    // Dimmer when the beat may be lost: it still flashes, but shows that it is a guess
+    return sure ? flash : BEAT_DIM * flash;
 }

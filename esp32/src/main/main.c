@@ -8,6 +8,7 @@ real logic should be here
 #include "app_config.h"
 #include "audio_source.h"
 #include "driver_audio.h"
+#include "driver_control.h"
 #include "driver_midi.h"
 #include "esp_err.h"
 #include "esp_log.h"
@@ -47,12 +48,25 @@ void app_main(void) {
     };
     ESP_ERROR_CHECK(driver_midi_init(&driver_midi_cfg));
 
+    driver_control_config_t driver_control_cfg = {
+        .pin_pot     = {CONTROLS_PIN_MIX, CONTROLS_PIN_FEEDBACK, CONTROLS_PIN_DEPTH, CONTROLS_PIN_NOTE},
+        .pin_switch  = {CONTROLS_PIN_SW_DELAY, CONTROLS_PIN_SW_TREMOLO, CONTROLS_PIN_SW_TAP,
+                        CONTROLS_PIN_SW_CLICK},
+        .pin_buttons = CONTROLS_PIN_BUTTONS,
+        .pin_led     = {CONTROLS_PIN_LED_DELAY, CONTROLS_PIN_LED_TREMOLO, CONTROLS_PIN_LED_CLICK,
+                        CONTROLS_PIN_LED_BEAT, CONTROLS_PIN_LED_HOLD, CONTROLS_PIN_LED_SLOWER,
+                        CONTROLS_PIN_LED_FASTER},
+        .pot_full_mv = CONTROLS_POT_FULL_MV,
+    };
+    ESP_ERROR_CHECK(driver_control_init(&driver_control_cfg));
+
 
     // ---------------------------------------------
     // Create tasks and verify that they are created fine
     ESP_ERROR_CHECK(tasks_create_links(&links));
     ESP_ERROR_CHECK(task_tempogram_start(&links));
     ESP_ERROR_CHECK(task_novelty_start(&links));
+    ESP_ERROR_CHECK(task_controls_start(&links));
     ESP_ERROR_CHECK(task_audio_start(&links));
 
     // once a second log the current tempo

@@ -2,17 +2,21 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include "beat_clock.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/stream_buffer.h"
+#include "fx_note.h"
 
 /*
   The tasks, and what they pass to each other:
 
     audio ──blocks──> novelty ──frames──> tempogram
     (core 1)          + tracker <──measurements──
-                         └──tempo──> anyone who needs the beat
+                         └──tempo, beat──> anyone who needs them
+
+    controls ──settings──> anyone who needs them
 
   Each task owns its components, and nothing else touches them. Tasks only share
   copies, through the links below. No task ever waits to send: if there is no room,
@@ -25,12 +29,30 @@ typedef struct {
     bool  reset; // true: nobody is playing, so forget the old section before this frame
 } novelty_frame_t;
 
+// What the player wants, from the knobs, switches and buttons
+typedef struct {
+    float     mix; // for the effects: see the setters in fx_delay.h and fx_tremolo.h
+    float     feedback;
+    float     depth;
+    fx_note_t note;
+    bool      delay_on;
+    bool      tremolo_on;
+    bool      click_on;
+    float     click_level; // loudest sample of the click, 0 to 1
+
+    beat_clock_settings_t beat;        // held and starting tempo, and the taps
+    float                 hint_bpm;    // the last tempo the player set; 0 = none yet
+    uint32_t              reset_count; // one higher each time the player asks to listen again
+} pedal_settings_t;
+
 typedef struct {
     StreamBufferHandle_t blocks;       // float samples, one block at a time
     QueueHandle_t        frames;       // novelty_frame_t
     QueueHandle_t        measurements; // tracker_measurement_t, only the newest
     QueueHandle_t        tempo;        // tracker_output_t, only the newest. Read it with
                                        // xQueuePeek, which leaves it there for the others
+    QueueHandle_t        beat;         // beat_clock_output_t, only the newest. Peek at it too
+    QueueHandle_t        settings;     // pedal_settings_t, only the newest. Peek at it too
 
     // Counts since start-up. All should stay 0
     atomic_uint dropped_blocks; // the novelty task fell behind
@@ -56,4 +78,5 @@ esp_err_t tasks_create_links(task_links_t *links);
  */
 esp_err_t task_tempogram_start(task_links_t *links);
 esp_err_t task_novelty_start(task_links_t *links);
-esp_err_t task_audio_start(task_links_t *links); // needs driver_audio_init first
+esp_err_t task_controls_start(task_links_t *links); // needs driver_control_init first
+esp_err_t task_audio_start(task_links_t *links);    // needs driver_audio_init first

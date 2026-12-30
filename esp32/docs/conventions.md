@@ -84,3 +84,5 @@ Where should a constant that sets how something behaves be defined?
 - should controls_tempo_check_hold return a bool instea dof storing the result as state in tempo
 - should comments  go at the end of lines or on top or bottom of lines, for control statements this is especially confusing
 - should simple 1 line if statements have brackets
+- how should structs be documented, with docstrings as well?
+- when to use uint32_t vs int, specifically the *32* variants

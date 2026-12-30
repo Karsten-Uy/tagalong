@@ -1,5 +1,6 @@
 #include "app_config.h"
 #include "audio_source.h"
+#include "click.h"
 #include "driver_audio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -13,6 +14,7 @@ static float block[AUDIO_BLOCK_SAMPLES];
 static fx_delay_t *delay;
 static fx_tremolo_t *tremolo;
 static pedal_settings_t settings = {.beat.start_bpm = TEMPO_MIN_BPM}; // until the first one arrives
+static click_t *click;
 
 /**
   Plays the audio through the effects, and passes a copy of each block to the novelty task.
@@ -23,7 +25,7 @@ static pedal_settings_t settings = {.beat.start_bpm = TEMPO_MIN_BPM}; // until t
 static void audio_task(void *arg)
 {
     task_links_t *links = arg;
-    float last_phase = -1.0f; // the last phase the tremolo got; -1 = none yet
+    uint32_t last_frame = 0;
 
     while (1) {
         // Get the next block of audio
@@ -38,17 +40,19 @@ static void audio_task(void *arg)
         }
 
         // Follow the beat that the whole pedal uses: the held tempo, the tracked one or the
-        // starting one. The delay only needs the bpm, because a repeat is a time after the note
-        beat_clock_output_t beat;
-        if (xQueuePeek(links->beat, &beat, 0) == pdTRUE) {
-            fx_delay_set_bpm(delay, beat.bpm);
-            fx_tremolo_set_bpm(tremolo, beat.bpm);
+        // starting one. This loop is faster than the beat clock, so only use each frame once: an
+        // old phase would pull the tremolo back
+        beat_frame_t newest;
+        if (xQueuePeek(links->beat, &newest, 0) == pdTRUE && newest.frame != last_frame) {
+            last_frame = newest.frame;
 
-            // This loop is faster than the beat clock, so the same phase can come twice. Using an
-            // old one again would pull the tremolo back, so only pass it on when it's new
-            if (beat.phase != last_phase) {
-                fx_tremolo_set_phase(tremolo, beat.phase);
-                last_phase = beat.phase;
+            fx_delay_set_bpm(delay, newest.beat.bpm);
+            fx_tremolo_set_bpm(tremolo, newest.beat.bpm);
+            fx_tremolo_set_phase(tremolo, newest.beat.phase);
+
+            // Only click for a tempo that is held or tracked, never at the starting one
+            if (newest.beat.beat && (settings.beat.held || newest.beat.following)) {
+                click_beat(click, newest.beat.phase, newest.beat.bpm);
             }
         }
 
@@ -62,10 +66,13 @@ static void audio_task(void *arg)
         fx_tremolo_set_note(tremolo, settings.note);
         fx_tremolo_set_depth(tremolo, settings.depth);
         fx_tremolo_set_enabled(tremolo, settings.tremolo_on);
+        click_set_enabled(click, settings.click_on);
+        click_set_level(click, settings.click_level);
 
         // Run the audio effects
         fx_delay_process(delay, block, block, AUDIO_BLOCK_SAMPLES);
         fx_tremolo_process(tremolo, block, block, AUDIO_BLOCK_SAMPLES);
+        click_process(click, block, block, AUDIO_BLOCK_SAMPLES);
 
         // Waits for room in the output, which sets the pace of this loop
         if (driver_audio_write(block, AUDIO_BLOCK_SAMPLES) != ESP_OK) {
@@ -81,7 +88,7 @@ static void audio_task(void *arg)
 
 esp_err_t task_audio_start(task_links_t *links)
 {
-    // Create the effects
+    // Create the objects that alter audio
     fx_delay_config_t delay_config = {.sample_rate_hz = AUDIO_SAMPLE_RATE_HZ,
                                       .tempo_min_bpm = TEMPO_MIN_BPM};
     delay = fx_delay_create(&delay_config);
@@ -91,6 +98,14 @@ esp_err_t task_audio_start(task_links_t *links)
     fx_tremolo_config_t tremolo_config = {.sample_rate_hz = AUDIO_SAMPLE_RATE_HZ};
     tremolo = fx_tremolo_create(&tremolo_config);
     if (tremolo == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    click_config_t click_config = {
+        .sample_rate_hz = AUDIO_SAMPLE_RATE_HZ,
+        .delay_sec = (float)STFT_HOP_SAMPLES / AUDIO_SAMPLE_RATE_HZ, // a beat can be a frame late
+    };
+    click = click_create(&click_config);
+    if (click == NULL)
         return ESP_ERR_INVALID_ARG;
 
     // Create the task

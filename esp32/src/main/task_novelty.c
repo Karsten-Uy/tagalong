@@ -142,7 +142,8 @@ static void process_frame(task_links_t *links, float value)
     // Share the newest beats with the other tasks: tempo is what the tracker heard, beat is the
     // one to use
     xQueueOverwrite(links->tempo, &tracker_out);
-    xQueueOverwrite(links->beat, &beat_clock_out);
+    beat_frame_t beat_frame = {.frame = frames, .beat = beat_clock_out};
+    xQueueOverwrite(links->beat, &beat_frame);
 }
 
 /**

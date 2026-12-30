@@ -7,7 +7,7 @@ idf_component_register(SRCS "main.c"
                             "task_tempogram.c"
                             "tasks.c"
                        INCLUDE_DIRS "."
-                       PRIV_REQUIRES beat_clock controls driver_audio driver_control driver_midi fx
+                       PRIV_REQUIRES beat_clock click controls driver_audio driver_control driver_midi fx
                                      midi_clock novelty tempogram tracker
                                      esp_partition esp_psram esp_timer)
 target_compile_options(${COMPONENT_LIB} PRIVATE

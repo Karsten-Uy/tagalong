@@ -169,7 +169,7 @@ cannot plug a guitar into.
 
 ## Still to get
 
-- [ ] TM1637 display, 4 digits. Not on hand
+- [x] TM1637 display, 4 digits. On hand
 - [ ] 5 small push buttons, 6 mm. Check whether you have them
 - [ ] Resistors: 1 × 1 kΩ, 1 × 2 kΩ, 1 × 5.1 kΩ, 2 × 10 kΩ, 1 × 20 kΩ, and for the LEDs
       5 × 100 Ω and 2 × 330 Ω

@@ -234,7 +234,7 @@ static void controls_task(void *arg)
     // Outside the loop: a peek at an empty link leaves them as they are. The beat's bpm must be
     // above 0, because the Beat light divides by it
     tracker_output_t tracked = {0};
-    beat_clock_output_t beat = {.bpm = TEMPO_MIN_BPM};
+    beat_frame_t newest = {.beat.bpm = TEMPO_MIN_BPM};
 
     while (1) {
         // Counts from the last time it woke, so the work below does not make the pace slower
@@ -249,7 +249,7 @@ static void controls_task(void *arg)
         // The newest tempo and beat, without waiting for them. Without a beat, the tracker's bpm
         // means nothing, so use 0, which the controls functions take as no beat
         xQueuePeek(links->tempo, &tracked, 0);
-        xQueuePeek(links->beat, &beat, 0);
+        xQueuePeek(links->beat, &newest, 0);
         float tracked_bpm = tracked.active ? tracked.bpm : 0.0f;
 
         // What the player does. This changes settings, tempo and click_volume
@@ -267,7 +267,7 @@ static void controls_task(void *arg)
         xQueueOverwrite(links->settings, &settings);
 
         // Last, because the lights show the new settings
-        update_lights(now_ms, &tracked, &beat);
+        update_lights(now_ms, &tracked, &newest.beat);
     }
 }
 

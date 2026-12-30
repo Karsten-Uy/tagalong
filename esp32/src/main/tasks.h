@@ -52,7 +52,7 @@ typedef struct {
     QueueHandle_t measurements;  // tracker_measurement_t, only the newest
     QueueHandle_t tempo;         // tracker_output_t, only the newest. Read it with
                                  // xQueuePeek, which leaves it there for the others
-    QueueHandle_t beat;          // beat_clock_output_t, only the newest. Peek at it too
+    QueueHandle_t beat;          // beat_frame_t, only the newest. Peek at it too
     QueueHandle_t settings;      // pedal_settings_t, only the newest. Peek at it too
 
     // Counts since start-up. All should stay 0
@@ -60,6 +60,12 @@ typedef struct {
     atomic_uint dropped_frames; // the tempogram task fell behind
     atomic_uint failed_writes;  // the audio output stopped
 } task_links_t;
+
+// The beat to use, from the novelty task
+typedef struct {
+    uint32_t frame; // one higher each time, to tell a new beat from one already read
+    beat_clock_output_t beat;
+} beat_frame_t;
 
 /**
   Create the links. Call once, before starting any task.

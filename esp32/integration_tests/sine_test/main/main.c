@@ -44,6 +44,6 @@ void app_main(void)
         }
 
         // Waits for room in the DMA queue, so the loop needs no delay
-        ESP_ERROR_CHECK(driver_audio_write(block, AUDIO_BLOCK_SAMPLES));
+        ESP_ERROR_CHECK(driver_audio_write(block, block, AUDIO_BLOCK_SAMPLES));
     }
 }

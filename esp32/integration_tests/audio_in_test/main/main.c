@@ -136,7 +136,7 @@ static void audio_task(void *arg)
         }
         noise_gate_process(block, AUDIO_BLOCK_SAMPLES);
         report.gate_level = fmaxf(report.gate_level, noise_gate_level());
-        ESP_ERROR_CHECK(driver_audio_write(block, AUDIO_BLOCK_SAMPLES));
+        ESP_ERROR_CHECK(driver_audio_write(block, block, AUDIO_BLOCK_SAMPLES));
 
         if (++blocks == BLOCKS_PER_REPORT) {
             report.rms = sqrtf(sum_squares / (BLOCKS_PER_REPORT * AUDIO_BLOCK_SAMPLES));

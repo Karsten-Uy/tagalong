@@ -34,6 +34,10 @@ static const float FX_NOTE_BEATS[FX_NOTE_COUNT] = {
 #define TREMOLO_SMOOTH_SEC      0.005f // smooths the volume; slower would flatten a fast tremolo
 #define TREMOLO_WRAP_BEATS      12.0f  // the beat position restarts here; every note fits a whole
                                        // number of times, so the pulse does not jump
+
+// Chain
+#define CHAIN_FADE_SEC          0.01f  // to silence before the order changes, and back after it
+
 // Settings a new tremolo starts with
 #define TREMOLO_DEFAULT_BPM     120.0f
 #define TREMOLO_DEFAULT_NOTE    FX_NOTE_EIGHTH

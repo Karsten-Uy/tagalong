@@ -198,7 +198,7 @@ meet and halfway between the footswitches and the display. On a dark 50 × 11 mm
 | Mix | 0 to 60% repeats | `fx_delay_set_mix` |
 | Feedback | 0 to 0.9, curved so that equal turns sound equal | `fx_delay_set_feedback` |
 | Depth | 0 to 100% | `fx_tremolo_set_depth` |
-| Note | ♩, ♪., ♪ or triplet, for both effects | `fx_delay_set_note`, `fx_tremolo_set_note` |
+| Note | ♩, ♪., ♪ or triplet, for both effects. While Delay or Tremolo is down, only for that effect | `fx_delay_set_note`, `fx_tremolo_set_note` |
 
 **Switches.** The code remembers on and off. Everything is off at power-on, and the
 pedal follows the player.
@@ -208,9 +208,14 @@ pedal follows the player.
 | Delay | on / off | on while the delay is on |
 | Tremolo | on / off | on while the tremolo is on |
 | Tap / Hold | keep it down 1 s: keep this tempo, or follow the player again. Tap 2+ times: set the tempo and the beat, and keep it. One tap does nothing | on while the tempo is held |
-| Click | on / off, on its own output | on while the click is on, also while it waits for a tempo |
+| Click | on / off; the output mode decides where it plays | on while the click is on, also while it waits for a tempo |
 
 - Delay and Tremolo both off is the bypass.
+- **[owner] 2026-12-30, in the simulator only so far:** keep Delay or Tremolo down for 1 s to put
+  that effect first. The display shows `d-t` or `t-d`, and delay is first at power-on. A short press
+  then acts when the switch comes up. Turning Note while Delay or Tremolo is down sets only that
+  effect's note, and the press does nothing else. With the same note for both, the two orders sound
+  the same.
 - **[owner] 2026-12-26:** Click is a footswitch, to turn it on while playing once the beat is
   locked. This replaces the small button on the side. The click plays on every beat, tracked or held.
   To hear your own drift, hold the tempo: a click that follows you hides it.
@@ -234,10 +239,21 @@ foot, 15 mm below the lid. The display confirms each press.
 
 | Button | From the top edge | Press | Hold |
 |---|---|---|---|
-| Level | 75 mm | show the input level / the tempo again | |
-| Volume − / + | 95 and 107 mm | click volume, 0 to 9 | repeats |
+| Level | 75 mm | next output mode: Split or Mixed | Volume − / + set the output gain, until the next press of Level |
+| Volume − / + | 95 and 107 mm | click volume, 0 to 9; or output gain, -20 to +6 dB | repeats |
 | BPM − / + | 127 and 139 mm | hold the tempo, and move it by 1 BPM. With no beat, only move the starting tempo | repeats |
 
+**Output modes [owner] 2026-12-30:** Split at power-on.
+
+| Mode | Display | OUT (left) | CLICK (right) |
+|---|---|---|---|
+| Split | `SPLt` | guitar with effects | only the click |
+| Mixed | `both` | guitar with effects, and the click | only the click |
+
+- **While Volume − / + set the output gain,** the display shows it: `G -4`, `G  0`, `G  6`.
+- **Output gain** changes everything by the same amount, on both outputs. The click volume sets how
+  loud the click is next to the guitar. The gain is 0 dB at power-on. A soft
+  limiter rounds off what gets too loud.
 - All five share **one analog pin** through different resistors, so only one can be read
   at a time.
 - Solder them to a strip of perfboard behind the wall; the cardboard cannot hold them.
@@ -279,9 +295,8 @@ not red, because a planned speed-up is not a mistake.
 shows `CLIP` when the input is too loud. It is a 4-digit **TM1637** module. A colon is fine,
 because the code never turns it on. Run it from 3.3 V.
 
-**Input level**, to set the trim pot by: press Level. The display shows the loudest
-peak of the last 2 s in percent of full scale: `L 50` is half, `L100` is clipping. Strum as
-hard as you ever will, and turn the trim pot until it shows about 50. The effects keep running.
+**[owner] 2026-12-30:** there is no input level display. The trim pot is already at its lowest, and
+Level now chooses the output mode. `CLIP` still warns when the guitar is too loud.
 
 **Pots:** outer legs to GND and to 3.3 V through one shared 1 kΩ, middle leg to the pin. 50 kΩ is a
 bit high for the ESP32's ADC, so add a 100 nF capacitor from each middle leg to GND, close to the pin.
@@ -296,8 +311,8 @@ bit high for the ESP32's ADC, so add a 100 nF capacitor from each middle leg to 
 | USB | top edge | power and USB-MIDI |
 
 - **[owner] 2026-12-30:** the click gets its own output, on the DAC's right side. This replaces the
-  2026-12-26 decision to mix it into OUT. The firmware still plays the same sound on both sides.
-- **Input gain:** the 10 kΩ trim pot at the ADC stage, set once with the input level above. Retune
+  2026-12-26 decision to mix it into OUT. Mixed mode still does that.
+- **Input gain:** the 10 kΩ trim pot at the ADC stage, set once so that hard strumming does not clip. Retune
   `TRACKER_ON_LEVEL` after changing it.
 - **Output level:** the DAC is far louder than a guitar. Try 10 kΩ in series and 1 kΩ to
   ground before an amp; leave them out for a line input.

@@ -31,8 +31,10 @@ LIVE = "Live input"
 # ---- Audio engine -----------------------------------------------------------
 
 class Controls(ctypes.Structure):  # controls_t in engine.c
-    _fields_ = [(n, ctypes.c_float) for n in ("input_gain", "mix", "feedback", "depth", "click_level")] + \
-               [(n, ctypes.c_int32) for n in ("note", "delay_on", "tremolo_on", "click_on", "held")] + \
+    _fields_ = [(n, ctypes.c_float) for n in ("input_gain", "mix", "feedback", "depth", "click_level",
+                                            "output_gain")] + \
+               [(n, ctypes.c_int32) for n in ("delay_note", "tremolo_note", "tremolo_first", "delay_on", "tremolo_on", "click_on", "held",
+                                            "output_mixed")] + \
                [(n, ctypes.c_float) for n in ("held_bpm", "start_bpm", "tap_phase")] + \
                [("tap_count", ctypes.c_int32), ("hint_bpm", ctypes.c_float), ("reset_count", ctypes.c_int32)]
 
@@ -46,7 +48,7 @@ class Status(ctypes.Structure):  # status_t in engine.c
 def build():
     """Compiles engine.c and the firmware's components, if any of them changed."""
     components = ESP32 / "src" / "components"
-    names = ("dsp_math", "novelty", "tempogram", "tracker", "beat_clock", "fx")
+    names = ("dsp_math", "novelty", "tempogram", "tracker", "beat_clock", "fx", "output")
     sources = [Path(__file__).with_name("engine.c")] + \
               [c for n in names for c in sorted((components / n).glob("*.c"))]
     headers = [h for n in names for h in (components / n).rglob("*.h")] + \
@@ -174,7 +176,7 @@ JACK_IN = (38, 35)
 BUTTONS = {"LEVEL": (15, 75), "VOL -": (15, 95), "VOL +": (15, 107), "BPM -": (15, 127), "BPM +": (15, 139)}
 STEPS = {"VOL -": -1, "VOL +": 1, "BPM -": -1, "BPM +": 1}
 
-KEYS = {"d": "DELAY", "t": "TREMOLO", "space": "TAP", "c": "CLICK", "i": "LEVEL", "left": "VOL -", "right": "VOL +",
+KEYS = {"d": "DELAY", "t": "TREMOLO", "space": "TAP", "c": "CLICK", "l": "LEVEL", "left": "VOL -", "right": "VOL +",
         "down": "BPM -", "up": "BPM +"}
 LIGHTS = {"DELAY": (20, 63, "#3aa0ff"), "TREMOLO": (75, 63, "#ff4a3d"), "CLICK": (75, 140, "#35e06a"),
           "BEAT": (47.5, 140, "#ffd23a"), "HOLD": (20, 140, "#35e06a"),
@@ -182,8 +184,8 @@ LIGHTS = {"DELAY": (20, 63, "#3aa0ff"), "TREMOLO": (75, 63, "#ff4a3d"), "CLICK":
 CASE, LIGHT_OFF, TEXT = "#2b2f36", "#14161a", "#d8dbe0"
 SEGMENTS = {**dict(zip("0123456789", ("abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc",
                                       "abcdefg", "abcfgd"))),
-            "-": "g", "C": "afed", "L": "fed", "I": "ef", "P": "abfge", " ": "", "O": "abcdef", "n": "ceg",
-            "F": "afge", "S": "afgcd", "E": "afged", "b": "fgedc", "o": "gedc", "t": "fged", "h": "fgec"}
+            "-": "g", "C": "afed", "G": "afedc", "L": "fed", "I": "ef", "P": "abfge", " ": "", "O": "abcdef", "n": "ceg",
+            "F": "afge", "d": "bcdeg", "S": "afgcd", "E": "afged", "b": "fgedc", "o": "gedc", "t": "fged", "h": "fgec"}
 SEGMENT_LINES = {"a": (0, 0, 1, 0), "b": (1, 0, 1, 1), "c": (1, 1, 1, 2), "d": (0, 2, 1, 2),
                  "e": (0, 1, 0, 2), "f": (0, 0, 0, 1), "g": (0, 1, 1, 1)}
 
@@ -208,13 +210,17 @@ class Window:
         self.click_switch = logic.HoldSwitch()
         self.settled = logic.SettledTempo()
         self.drift_lights = logic.DriftLights()
-        self.note = 2
+        self.notes = logic.Notes()
+        self.effect_switches = {"DELAY": logic.HoldSwitch(), "TREMOLO": logic.HoldSwitch()}
         self.down = set()   # switches and buttons being pressed
-        self.click_on, self.show_level, self.volume = False, False, logic.VOLUME_START
-        self.peak_hold = logic.PeakHold()
+        self.click_on, self.volume = False, logic.VOLUME_START
+        self.level_button = logic.HoldSwitch()
+        self.output_mixed, self.output_db = False, 0
+        self.volume_sets_output = False  # VOL - and + change the output gain, not the click
         self.repeats = {name: logic.RepeatButton() for name in STEPS}
         self.message, self.message_until = "", 0.0
         self.drag = None
+        self.mouse_down = None  # what the mouse is pressing. Keys can be down at the same time
         self.shown, self.shown_at, self.clip_until = "---", 0.0, 0.0
 
         self.draw_pedal()
@@ -254,7 +260,7 @@ class Window:
             self.circle(x, y, 9, fill="#3a3f48", outline="", tags=tag)  # easier to hit with a mouse
             self.pads[name] = self.circle(x, y, 6.25, fill="#b9bec7", outline="#7b808a", width=2, tags=tag)
             self.label(x, y + 12, "TAP / HOLD" if name == "TAP" else name)
-            self.canvas.tag_bind(tag, "<Button-1>", lambda e, n=name: self.press(n))
+            self.canvas.tag_bind(tag, "<Button-1>", lambda e, n=name: self.mouse_press(n))
         self.canvas.bind("<B1-Motion>", self.move_drag)
         self.canvas.bind("<ButtonRelease-1>", self.mouse_release)
         self.canvas.bind("<MouseWheel>", self.wheel)
@@ -298,7 +304,7 @@ class Window:
             self.pads[name] = self.side.create_oval((x - 1.75) * s, (y - 1.75) * s, (x + 1.75) * s, (y + 1.75) * s,
                                                     fill="#17181b", outline="", tags=tag)
             self.side.create_text((x + 6) * s, y * s, text=name.replace("-", "−"), anchor="w", **text)
-            self.side.tag_bind(tag, "<Button-1>", lambda e, n=name: self.press(n))
+            self.side.tag_bind(tag, "<Button-1>", lambda e, n=name: self.mouse_press(n))
         self.side.bind("<ButtonRelease-1>", self.mouse_release)
 
     def circle(self, x, y, r, **options):
@@ -330,14 +336,12 @@ class Window:
         if name in self.down:
             return
         self.down.add(name)
-        if name == "DELAY":
-            self.controls.delay_on ^= 1
-        elif name == "TREMOLO":
-            self.controls.tremolo_on ^= 1
+        if name in self.effect_switches:
+            self.effect_switches[name].press(time.perf_counter())
         elif name == "CLICK":
             self.click_switch.press(time.perf_counter())
         elif name == "LEVEL":
-            self.show_level = not self.show_level
+            self.level_button.press(time.perf_counter())
         elif name in STEPS:
             self.repeats[name].press(time.perf_counter())
             self.step(name)
@@ -357,13 +361,18 @@ class Window:
 
     def step(self, name):
         """One step of a - or + button."""
-        if name.startswith("VOL"):
+        if name.startswith("VOL") and self.volume_sets_output:
+            self.output_db = logic.output_step(self.output_db, STEPS[name])
+            self.message_until = 0.0  # show the new gain at once
+        elif name.startswith("VOL"):
             self.volume = min(logic.VOLUME_MAX, max(0, self.volume + STEPS[name]))
             self.show(str(self.volume))
         else:
             self.tempo.nudge(STEPS[name], self.tracked())
             self.send_tempo()
             self.message_until = 0.0  # show the new tempo at once
+            if self.volume_sets_output:
+                self.show(f"{self.tempo.bpm if self.tempo.held else self.tempo.start_bpm:.0f}")
 
     def show(self, text):
         """Puts text on the display for a second."""
@@ -375,8 +384,20 @@ class Window:
             self.repeats[name].release()
         elif name == "TAP":
             self.tempo.release()
+        elif name in self.effect_switches:
+            if self.effect_switches[name].release():
+                if name == "DELAY":
+                    self.controls.delay_on ^= 1
+                else:
+                    self.controls.tremolo_on ^= 1
         elif name == "CLICK" and self.click_switch.release():
             self.click_on = not self.click_on
+        elif name == "LEVEL" and self.level_button.release():
+            if self.volume_sets_output:
+                self.volume_sets_output = False
+            else:
+                self.output_mixed = not self.output_mixed
+                self.show("both" if self.output_mixed else "SPLt")
 
     def send_tempo(self):
         self.controls.held_bpm = self.tempo.bpm
@@ -386,8 +407,13 @@ class Window:
 
     def mouse_release(self, _event):
         self.drag = None
-        for name in list(self.down):
-            self.release(name)
+        if self.mouse_down:
+            self.release(self.mouse_down)
+            self.mouse_down = None
+
+    def mouse_press(self, name):
+        self.mouse_down = name
+        self.press(name)
 
     def key_press(self, event):
         name = KEYS.get(event.keysym.lower())
@@ -433,14 +459,17 @@ class Window:
         self.info = ttk.Label(bench, font=("Consolas", 10), justify="left")
         self.info.pack(anchor="w", pady=(14, 14))
         ttk.Label(bench, justify="left", text=(
-            "Keys: D delay, T tremolo, Space tap / hold, C click,\nI input level.  "
-            "Up and down: BPM.  Left and right: click volume\n"
+            "Keys: D delay, T tremolo, Space tap / hold, C click,\nL level.  "
+            "Up and down: BPM.  Left and right: volume\n"
             "Knobs: drag up and down, or scroll; double-click for noon\n\n"
             "Beat light: flashes once it has found your beat, or\nwhile the tempo is held\n"
             "Tap / Hold: keep it down 1 s to keep this tempo, or\nto follow you again. Tap 2+ times to set the tempo\nand keep it; keep the last tap down to follow you\n"
             "Click: keep it down 1 s to forget the beat and listen\nagain\n"
             "Playing fast? Set or tap about that tempo first\n\n"
-            "Level: show the input level, or the tempo again\n(L 50 = half of full scale)")).pack(anchor="w")
+            "Delay or Tremolo: keep it down 1 s to put that effect\nfirst\n"
+            "Note for one effect: keep D or T down and turn Note. The\norder only matters when the two notes are different\n\n"
+            "Level: press for the output mode. Split: guitar left,\nclick right. Both: guitar and click left,\nclick right\n"
+            "Level, kept down 1 s: volume sets the output gain (G),\nuntil you press Level again")).pack(anchor="w")
 
     def check(self, parent, text, value):
         variable = tk.BooleanVar(value=value)
@@ -478,8 +507,10 @@ class Window:
         self.tempo = logic.Tempo()
         self.settled = logic.SettledTempo()
         self.send_tempo()
-        self.controls.delay_on = self.controls.tremolo_on = 0
-        self.click_on = self.show_level = False
+        self.controls.delay_on = self.controls.tremolo_on = self.controls.tremolo_first = 0
+        self.notes = logic.Notes()
+        self.click_on = self.output_mixed = self.volume_sets_output = False
+        self.output_db = 0
         if playing:
             self.start()
 
@@ -494,17 +525,27 @@ class Window:
         else:
             self.tempo.update(self.tracked())
         self.send_tempo()
+        if self.level_button.check_hold(now):
+            self.volume_sets_output = True
         for name, button in self.repeats.items():
             if button.update(now):
                 self.step(name)
 
         c, status, held = self.controls, self.engine.status, self.tempo.held
-        self.note = logic.note_index(self.turns["NOTE"], self.note)
+        if self.notes.update(self.turns["NOTE"], "DELAY" in self.down, "TREMOLO" in self.down):
+            for switch in self.effect_switches.values():
+                switch.cancel()
+        for name, switch in self.effect_switches.items():
+            if switch.check_hold(now):  # the effect that you keep down goes first
+                c.tremolo_first = name == "TREMOLO"
+                self.show("t-d" if c.tremolo_first else "d-t")
         c.mix, c.feedback = logic.mix(self.turns["MIX"]), logic.feedback(self.turns["FEEDBACK"])
-        c.depth, c.note = logic.knob(self.turns["DEPTH"]), logic.NOTES[self.note][1]
+        c.depth = logic.knob(self.turns["DEPTH"])
+        c.delay_note, c.tremolo_note = logic.NOTES[self.notes.delay][1], logic.NOTES[self.notes.tremolo][1]
         c.input_gain = self.gain.get()
         c.click_on = self.click_on
         c.click_level = logic.click_level(self.volume)
+        c.output_gain, c.output_mixed = logic.output_gain(self.output_db), self.output_mixed
 
         playing = self.player.stream is not None
         running = bool(playing and (held or status.active))
@@ -542,12 +583,11 @@ class Window:
     def show_display(self, now, held, running, status):
         if self.player.peak > 0.98:
             self.clip_until = now + 1
-        level = self.peak_hold.update(now, self.player.peak)
         self.player.peak = 0.0
         if now < self.message_until:
             text = self.message
-        elif self.show_level:
-            text = f"L{level:3d}"
+        elif self.volume_sets_output:
+            text = f"G{self.output_db:3d}"
         elif now < self.clip_until:
             text = "CLIP"
         elif held:
@@ -579,6 +619,9 @@ class Window:
             f"Prefers   near {self.tempo.hint or 100:.0f} bpm{'' if self.tempo.hint else ' (tap or set one to change)'}",
             f"Drift     {f'{amount:+.1%} from {reference:.1f}' if amount is not None else '-'}",
             f"Click     {'on' if self.click_on else 'off'}, volume {self.volume}",
+            f"Output    {'both' if self.output_mixed else 'split'}, {self.output_db:+d} dB",
+            f"Order     {'tremolo, then delay' if c.tremolo_first else 'delay, then tremolo'}",
+            f"Notes     delay {logic.NOTES[self.notes.delay][0]}  tremolo {logic.NOTES[self.notes.tremolo][0]}",
             f"Mix {c.mix:.2f}  Feedback {c.feedback:.2f}  Depth {c.depth:.2f}",
             f"Audio gaps {self.player.late}   Delay to ears {self.player.latency() * 1000:.0f} ms",
             self.error or "")))

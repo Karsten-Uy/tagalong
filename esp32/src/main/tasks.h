@@ -40,6 +40,8 @@ typedef struct {
     bool tremolo_on;
     bool click_on;
     float click_level; // loudest sample of the click, 0 to 1
+    float output_gain; // for the guitar and the click; 1 = unchanged
+    bool output_mixed; // true: the click is on the left too. false: only on the right
 
     beat_clock_settings_t beat; // held and starting tempo, and the taps
     float hint_bpm;             // the last tempo the player set; 0 = none yet

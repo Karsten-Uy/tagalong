@@ -59,6 +59,11 @@
 #define CONTROLS_POT_FULL_MV 3050 // a pot turned fully left; measure yours
 #define CONTROLS_READ_MS 10       // how often to read them; driver_control expects 10
 
+// ---- driver_display ---------------------------------------------------------
+#define DISPLAY_PIN_CLK 9
+#define DISPLAY_PIN_DIO 7
+#define DISPLAY_BRIGHTNESS 2 // 0 to 7
+
 // ---- driver_midi ------------------------------------------------------------
 #define MIDI_DEVICE_NAME "autoMD"
 #define MIDI_USB_TASK_CORE 0      // away from the audio

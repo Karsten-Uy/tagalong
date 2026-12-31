@@ -133,6 +133,32 @@ static void test_click_level(void)
     TEST_ASSERT_TRUE(controls_click_level(9) < 1.0f);
 }
 
+/*
+  Overview:        The output gain moves in equal steps and stops at both ends.
+  In scope:        controls_output_step, controls_output_gain
+  Out of scope:    What the gain does to the sound (ut_output.c)
+  Stimulus:        From 0 dB, 20 presses of +, then 40 of -
+  Pass conditions: Ends at the highest, then at the lowest gain. 0 dB is exactly 1, 6 dB is about 2
+                   and -20 dB is 0.1
+*/
+static void test_output_gain(void)
+{
+    int db = controls_output_step(0, 1);
+    TEST_ASSERT_EQUAL(CONTROLS_OUTPUT_DB_STEP, db);
+
+    for (int i = 0; i < 20; i++)
+        db = controls_output_step(db, 1);
+    TEST_ASSERT_EQUAL(CONTROLS_OUTPUT_DB_MAX, db);
+
+    for (int i = 0; i < 40; i++)
+        db = controls_output_step(db, -1);
+    TEST_ASSERT_EQUAL(CONTROLS_OUTPUT_DB_MIN, db);
+
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, controls_output_gain(0));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.0f, controls_output_gain(6));
+    TEST_ASSERT_FLOAT_WITHIN(1e-5f, 0.1f, controls_output_gain(-20));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -142,5 +168,6 @@ int main(void)
     RUN_TEST(test_note_positions);
     RUN_TEST(test_note_does_not_flicker_at_a_border);
     RUN_TEST(test_click_level);
+    RUN_TEST(test_output_gain);
     return UNITY_END();
 }

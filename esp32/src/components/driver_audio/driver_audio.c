@@ -62,26 +62,30 @@ esp_err_t driver_audio_init(const driver_audio_config_t *config) {
     return ESP_OK;
 }
 
-esp_err_t driver_audio_write(const float *block, size_t num_samples)
+/**
+  Turn a sample into what the Inter-IC Sound library expects.
+
+  @param sample  -1 to 1; values outside are clipped
+  @return The sample as a 32-bit number
+ */
+static int32_t to_i2s(float sample)
+{
+    // clamp
+    if (sample > 1.0f)  sample = 1.0f;
+    if (sample < -1.0f) sample = -1.0f;
+
+    // scale: 0.5 → about 1.07 billion
+    return (int32_t)(sample * 2147483520.0f);
+}
+
+esp_err_t driver_audio_write(const float *left, const float *right, size_t num_samples)
 {
     if (num_samples > write_buffer_samples) return ESP_ERR_INVALID_SIZE;
-    // Convert to what the Inter-IC Sound library expects
 
-    // i2s_channel_write expects a int32_t array, convert to that and also double it so that both
-    // channels have data
+    // i2s_channel_write expects one int32_t array, with the two channels taking turns
     for (size_t i = 0; i < num_samples; i++) {
-        float x = block[i];
-
-        // clamp
-        if (x > 1.0f)  x = 1.0f;                        
-        if (x < -1.0f) x = -1.0f;
-
-        // scale: 0.5 → about 1.07 billion
-        int32_t s = (int32_t)(x * 2147483520.0f); 
-
-        // Write the buffer accordingly
-        write_buffer[2 * i]     = s; // left
-        write_buffer[2 * i + 1] = s; // right
+        write_buffer[2 * i]     = to_i2s(left[i]);
+        write_buffer[2 * i + 1] = to_i2s(right[i]);
     }
 
     // size in bytes: 2 channels x 4 bytes per sample

@@ -72,7 +72,8 @@ Each output is its own mono jack.
 | G | Sleeve of both jacks | Ground |
 
 - **Keep L and R apart.** Never join them, or the two outputs drive each other.
-- **The firmware does not split them yet.** Both sides still play the same sound, click included.
+- **This is Split mode,** the one at power-on. A short press of Level switches to Mixed, where OUT
+  plays the click too. CLICK always plays only the click.
 
 ### DAC settings
 

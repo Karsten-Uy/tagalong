@@ -17,6 +17,40 @@ class Knobs(unittest.TestCase):
         self.assertEqual([c.note_index(t, 0) for t in (0.1, 0.4, 0.6, 1.0)], [0, 1, 2, 3])
 
 
+class Notes(unittest.TestCase):
+    def setUp(self):
+        self.notes = c.Notes()
+        self.notes.update(0.4, False, False)
+
+    def test_the_knob_alone_sets_both(self):
+        self.assertEqual((self.notes.delay, self.notes.tremolo), (1, 1))
+
+    def test_with_tremolo_down_it_only_sets_the_tremolo(self):
+        self.assertFalse(self.notes.update(0.4, False, True))
+        self.assertFalse(self.notes.update(0.42, False, True))  # noise, not a turn
+        self.assertTrue(self.notes.update(0.45, False, True))   # turning, but not yet at another note
+        self.assertTrue(self.notes.update(0.6, False, True))
+        self.assertEqual((self.notes.delay, self.notes.tremolo), (1, 2))
+
+    def test_letting_go_of_tremolo_changes_nothing(self):
+        self.notes.update(0.4, False, True)
+        self.notes.update(0.6, False, True)
+        self.assertFalse(self.notes.update(0.6, False, False))
+        self.assertEqual((self.notes.delay, self.notes.tremolo), (1, 2))
+        self.notes.update(0.9, False, False)
+        self.assertEqual((self.notes.delay, self.notes.tremolo), (3, 3))
+
+    def test_with_delay_down_it_only_sets_the_delay(self):
+        self.assertFalse(self.notes.update(0.4, True, False))
+        self.assertTrue(self.notes.update(0.6, True, False))
+        self.assertEqual((self.notes.delay, self.notes.tremolo), (2, 1))
+
+    def test_with_both_down_it_sets_both(self):
+        self.notes.update(0.4, True, True)
+        self.assertTrue(self.notes.update(0.6, True, True))
+        self.assertEqual((self.notes.delay, self.notes.tremolo), (2, 2))
+
+
 class Tempo(unittest.TestCase):
     def tap(self, times, tracked):
         tempo = c.Tempo()
@@ -148,6 +182,18 @@ class SmallButtons(unittest.TestCase):
         self.assertLess(c.click_level(9), 1)
 
 
+class Output(unittest.TestCase):
+    def test_gain_stops_at_both_ends(self):
+        self.assertEqual(c.output_step(0, 1), 2)
+        self.assertEqual(c.output_step(6, 1), 6)
+        self.assertEqual(c.output_step(-20, -1), -20)
+
+    def test_gain(self):
+        self.assertEqual(c.output_gain(0), 1)
+        self.assertAlmostEqual(c.output_gain(6), 2, places=2)
+        self.assertAlmostEqual(c.output_gain(-20), 0.1)
+
+
 class ClickSwitch(unittest.TestCase):
     def test_short_press(self):
         switch = c.HoldSwitch()
@@ -160,6 +206,15 @@ class ClickSwitch(unittest.TestCase):
         switch = c.HoldSwitch()
         switch.press(0)
         self.assertEqual([switch.check_hold(t) for t in (0.5, 1.0, 1.1, 3)], [False, True, False, False])
+        self.assertFalse(switch.release())
+
+
+class CancelledPress(unittest.TestCase):
+    def test_is_neither_short_nor_long(self):
+        switch = c.HoldSwitch()
+        switch.press(0.0)
+        switch.cancel()
+        self.assertFalse(switch.check_hold(2.0))
         self.assertFalse(switch.release())
 
 

@@ -86,3 +86,4 @@ Where should a constant that sets how something behaves be defined?
 - should simple 1 line if statements have brackets
 - how should structs be documented, with docstrings as well?
 - when to use uint32_t vs int, specifically the *32* variants
+- we need to do a pass for any test only components, like in audio_in_driver and the audio_in dirver should be merged in with audio_driver or audio_driver be renamed audio_out_driver

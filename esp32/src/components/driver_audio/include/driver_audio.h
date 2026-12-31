@@ -30,16 +30,17 @@ typedef struct {
 esp_err_t driver_audio_init(const driver_audio_config_t *config);
 
 /**
-  Play one block of mono audio on both output channels.
+  Play one block of audio.
 
   Blocks until there is room for the samples.
   Do not call from an interrupt.
 
-  @param block        Samples from -1 to 1; values outside are clipped
-  @param num_samples  Number of samples, at most block_samples
+  @param left         Samples from -1 to 1; values outside are clipped
+  @param right        The same for the right channel. May be the same array as left
+  @param num_samples  Number of samples in each, at most block_samples
   @return ESP_OK, or an error if the block was not fully accepted
  */
-esp_err_t driver_audio_write(const float *block, size_t num_samples);
+esp_err_t driver_audio_write(const float *left, const float *right, size_t num_samples);
 
 #ifdef __cplusplus
 }

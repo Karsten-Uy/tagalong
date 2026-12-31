@@ -60,7 +60,7 @@ As before: Claude sets up the API and stubs, you write the logic, Claude writes 
 
 Wire one group at a time, in the order of wiring.md, and check each before the next.
 
-1. **Pins:** in `app_config.h`, done. The display's pins, GPIO 9 and 7, come with step 6.
+1. **Pins:** in `app_config.h`, done.
 2. **Pots:** ADC "oneshot" driver, 12 dB, with calibration to millivolts. Average 8
    reads, then divide by `CONTROLS_POT_FULL_MV` to get a turn from 0 to 1.
 3. **Small buttons:** the same ADC. Turn the voltage into a button with the limits in

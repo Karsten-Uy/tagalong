@@ -62,3 +62,13 @@ float controls_click_level(int volume)
     int steps = volume - CONTROLS_VOLUME_START;
     return CLICK_LEVEL_START * controls_db_to_gain(steps * CLICK_STEP_DB);
 }
+
+int controls_output_step(int db, int step)
+{
+    int next = db + step * CONTROLS_OUTPUT_DB_STEP;
+
+    // At either end, stay where it is
+    return next < CONTROLS_OUTPUT_DB_MIN || next > CONTROLS_OUTPUT_DB_MAX ? db : next;
+}
+
+float controls_output_gain(int db) { return controls_db_to_gain((float)db); }

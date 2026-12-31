@@ -7,16 +7,22 @@
 #include "freertos/task.h"
 #include "fx_delay.h"
 #include "fx_tremolo.h"
+#include "output.h"
 #include "tasks.h"
 #include "tracker.h"
+#include <string.h>
 
 // Only this task uses these
 static float block[AUDIO_BLOCK_SAMPLES];
+static float click_block[AUDIO_BLOCK_SAMPLES];
 static denoise_t *denoise;
 static fx_delay_t *delay;
 static fx_tremolo_t *tremolo;
-static pedal_settings_t settings = {.beat.start_bpm = TEMPO_MIN_BPM}; // until the first one arrives
 static click_t *click;
+static output_t *output;
+
+// Until the first ones arrive
+static pedal_settings_t settings = {.beat.start_bpm = TEMPO_MIN_BPM, .output_gain = 1.0f};
 
 /**
   Plays the audio through the effects, and passes a copy of each block to the novelty task.
@@ -73,6 +79,8 @@ static void audio_task(void *arg)
         fx_tremolo_set_enabled(tremolo, settings.tremolo_on);
         click_set_enabled(click, settings.click_on);
         click_set_level(click, settings.click_level);
+        output_set_gain(output, settings.output_gain);
+        output_set_mixed(output, settings.output_mixed);
 
         // Take the hiss out first, so that the delay does not repeat it
         denoise_process(denoise, block, block, AUDIO_BLOCK_SAMPLES);
@@ -80,10 +88,16 @@ static void audio_task(void *arg)
         // Run the audio effects
         fx_delay_process(delay, block, block, AUDIO_BLOCK_SAMPLES);
         fx_tremolo_process(tremolo, block, block, AUDIO_BLOCK_SAMPLES);
-        click_process(click, block, block, AUDIO_BLOCK_SAMPLES);
+
+        // Make the click on its own, by adding it to silence, so that it can go to its own side
+        memset(click_block, 0, sizeof(click_block));
+        click_process(click, click_block, click_block, AUDIO_BLOCK_SAMPLES);
+
+        // From here on, block is the left side and click_block the right side
+        output_process(output, block, click_block, block, click_block, AUDIO_BLOCK_SAMPLES);
 
         // Waits for room in the output, which sets the pace of this loop
-        if (driver_audio_write(block, AUDIO_BLOCK_SAMPLES) != ESP_OK) {
+        if (driver_audio_write(block, click_block, AUDIO_BLOCK_SAMPLES) != ESP_OK) {
             atomic_fetch_add(&links->failed_writes, 1);
 
             // The write is what makes this loop sleep. If it fails, it may return at once, and
@@ -119,6 +133,11 @@ esp_err_t task_audio_start(task_links_t *links)
     };
     click = click_create(&click_config);
     if (click == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    output_config_t output_config = {.sample_rate_hz = AUDIO_SAMPLE_RATE_HZ};
+    output = output_create(&output_config);
+    if (output == NULL)
         return ESP_ERR_INVALID_ARG;
 
     // Create the task

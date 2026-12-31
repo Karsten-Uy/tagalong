@@ -4,11 +4,14 @@
 #include "controls_status.h"
 #include "controls_tempo.h"
 #include "driver_control.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "tasks.h"
 #include "tracker.h"
+
+static const char *TAG = "controls";
 
 // The notes in the order of the Note knob, for the position from controls_note_index
 static const fx_note_t NOTES[CONTROLS_NOTE_COUNT] = {
@@ -22,11 +25,14 @@ static const fx_note_t NOTES[CONTROLS_NOTE_COUNT] = {
 static pedal_settings_t settings; // what the player wants, sent to the other tasks
 static controls_tempo_t tempo;
 static controls_hold_t click_switch;
+static controls_hold_t level_button;
 static controls_repeat_t button_repeat; // one is enough: only one button can be read at a time
 static controls_settled_t settled;
 static controls_drift_lights_t drift_lights;
 static int note_position;
 static int click_volume = CONTROLS_VOLUME_START;
+static int output_db;          // the output gain
+static bool volume_sets_output; // true: Volume - and + change output_db, not click_volume
 
 /**
   Turn the positions of the four knobs into settings.
@@ -111,6 +117,55 @@ static void update_switches(const bool down[DRIVER_CONTROL_SWITCH_COUNT], uint32
 }
 
 /**
+  One step of Volume - or +: the output gain or the click's volume, whichever is chosen now.
+
+  @param step  -1 or 1
+ */
+static void step_volume(int step)
+{
+    if (volume_sets_output) {
+        output_db = controls_output_step(output_db, step);
+        ESP_LOGI(TAG, "output gain %+d dB", output_db);
+        return;
+    }
+
+    // Stay within 0 to CONTROLS_VOLUME_MAX
+    int next = click_volume + step;
+    if (next >= 0 && next <= CONTROLS_VOLUME_MAX)
+        click_volume = next;
+    ESP_LOGI(TAG, "click volume %d", click_volume);
+}
+
+/**
+  Act on the Level button. A short press changes the output mode, and a long one lets Volume - and
+  + set the output gain. The next short press only ends that.
+
+  @param pressed   It went down since the last call
+  @param released  It came up since the last call
+  @param now_ms    The time
+ */
+static void update_level_button(bool pressed, bool released, uint32_t now_ms)
+{
+    if (pressed) {
+        controls_hold_press(&level_button, now_ms);
+    } else if (released && controls_hold_release(&level_button)) {
+        if (volume_sets_output) {
+            volume_sets_output = false;
+            ESP_LOGI(TAG, "Volume sets the click");
+        } else {
+            settings.output_mixed = !settings.output_mixed;
+            ESP_LOGI(TAG, "output mode: %s", settings.output_mixed ? "mixed" : "split");
+        }
+    }
+
+    // Look on every call: time passes while the button does not change
+    if (controls_hold_check(&level_button, now_ms)) {
+        volume_sets_output = true;
+        ESP_LOGI(TAG, "Volume sets the output gain, now %+d dB", output_db);
+    }
+}
+
+/**
   One step of a - or + button. Any other button does nothing.
 
   @param button       Which one
@@ -119,14 +174,11 @@ static void update_switches(const bool down[DRIVER_CONTROL_SWITCH_COUNT], uint32
 static void step_button(driver_control_button_t button, float tracked_bpm)
 {
     switch (button) {
-    // Stay within 0 to CONTROLS_VOLUME_MAX
     case DRIVER_CONTROL_BUTTON_VOLUME_DOWN:
-        if (click_volume > 0)
-            click_volume--;
+        step_volume(-1);
         break;
     case DRIVER_CONTROL_BUTTON_VOLUME_UP:
-        if (click_volume < CONTROLS_VOLUME_MAX)
-            click_volume++;
+        step_volume(1);
         break;
     // controls_tempo_nudge keeps to its own limits
     case DRIVER_CONTROL_BUTTON_BPM_DOWN:
@@ -135,7 +187,7 @@ static void step_button(driver_control_button_t button, float tracked_bpm)
     case DRIVER_CONTROL_BUTTON_BPM_UP:
         controls_tempo_nudge(&tempo, 1, tracked_bpm);
         break;
-    default: // Level and None: nothing to step
+    default: // Level, which has its own function, and None
         break;
     }
 }
@@ -151,6 +203,11 @@ static void update_buttons(driver_control_button_t button, uint32_t now_ms, floa
 {
     // The button at the last call
     static driver_control_button_t last_button = DRIVER_CONTROL_BUTTON_NONE;
+
+    // Level does not repeat, but it has a long press
+    bool level_down = button == DRIVER_CONTROL_BUTTON_LEVEL;
+    bool level_was_down = last_button == DRIVER_CONTROL_BUTTON_LEVEL;
+    update_level_button(level_down && !level_was_down, !level_down && level_was_down, now_ms);
 
     // Something changed: stop repeating the last button. If another one is down now, step it
     // right away and start timing its repeats
@@ -252,7 +309,8 @@ static void controls_task(void *arg)
         xQueuePeek(links->beat, &newest, 0);
         float tracked_bpm = tracked.active ? tracked.bpm : 0.0f;
 
-        // What the player does. This changes settings, tempo and click_volume
+        // What the player does. This changes settings, tempo, click_volume and
+        // output_db
         update_knobs(state.pot);
         update_switches(state.switch_down, now_ms, tracked_bpm);
         update_buttons(state.button, now_ms, tracked_bpm);
@@ -260,6 +318,7 @@ static void controls_task(void *arg)
         // Put the results in settings, and share a copy of it. Overwriting never waits, and only
         // the newest settings matter
         settings.click_level = controls_click_level(click_volume);
+        settings.output_gain = controls_output_gain(output_db);
         settings.beat.held = tempo.held;
         settings.beat.held_bpm = tempo.held_bpm;
         settings.beat.start_bpm = tempo.start_bpm;

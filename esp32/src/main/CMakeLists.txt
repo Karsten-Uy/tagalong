@@ -9,7 +9,7 @@ idf_component_register(SRCS "main.c"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES beat_clock click controls denoise driver_audio driver_audio_in
                                      driver_control driver_midi fx
-                                     midi_clock novelty tempogram tracker
+                                     midi_clock novelty output tempogram tracker
                                      esp_partition esp_psram esp_timer)
 target_compile_options(${COMPONENT_LIB} PRIVATE
     -Wall -Wextra -Wdouble-promotion -Wshadow)

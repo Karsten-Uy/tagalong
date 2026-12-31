@@ -12,6 +12,11 @@ extern "C" {
 #define CONTROLS_VOLUME_MAX   9 // the click's volume goes from 0 to this
 #define CONTROLS_VOLUME_START 5 // at power-on
 
+// The output gain, in decibels. It is 0 at power-on, which changes nothing
+#define CONTROLS_OUTPUT_DB_MIN  -20
+#define CONTROLS_OUTPUT_DB_MAX  6
+#define CONTROLS_OUTPUT_DB_STEP 2 // per press
+
 /**
   A plain knob, such as Depth.
 
@@ -51,6 +56,21 @@ int controls_note_index(float turn, int current);
   @return Loudness of the click: CLICK_STEP_DB per step, and 0 is silent
  */
 float controls_click_level(int volume);
+
+/**
+  One press of the - or + button for the output gain.
+
+  @param db    The gain now, in decibels
+  @param step  -1 or 1
+  @return The new gain, from CONTROLS_OUTPUT_DB_MIN to CONTROLS_OUTPUT_DB_MAX
+ */
+int controls_output_step(int db, int step);
+
+/**
+  @param db  The output gain, in decibels
+  @return What to multiply the sound by: 1 for 0 dB
+ */
+float controls_output_gain(int db);
 
 #ifdef __cplusplus
 }

@@ -10,9 +10,11 @@ What the firmware does not have yet is prototyped here: the click.
 #include "app_config.h"
 #include "beat_clock.h"
 #include "dsp_math.h"
+#include "fx_chain.h"
 #include "fx_delay.h"
 #include "fx_tremolo.h"
 #include "novelty.h"
+#include "output.h"
 #include "tempogram.h"
 #include "tracker.h"
 #include <math.h>
@@ -34,11 +36,15 @@ typedef struct {
     float   feedback;
     float   depth;
     float   click_level;    // loudest sample of the click
-    int32_t note;           // fx_note_t
+    float   output_gain;    // for the guitar and the click; 1 = unchanged
+    int32_t delay_note;     // fx_note_t
+    int32_t tremolo_note;
+    int32_t tremolo_first;  // the order of the effects
     int32_t delay_on;
     int32_t tremolo_on;
     int32_t click_on;
     int32_t held;
+    int32_t output_mixed;   // the click on the left too, not only on the right
     float   held_bpm;
     float   start_bpm;      // used while there is no beat and nothing is held
     float   tap_phase;      // where in the beat our own clock should be, when tap_count changes
@@ -72,6 +78,8 @@ typedef struct {
 
     fx_delay_t   *delay;
     fx_tremolo_t *tremolo;
+    fx_chain_t   *chain;
+    output_t     *output;
 
     int since_click; // samples, or -1 when there is none
     int click_wait;  // samples until the next beat's click, or -1
@@ -84,8 +92,10 @@ EXPORT void engine_destroy(engine_t *e)
     tempogram_destroy(e->tempogram);
     tracker_destroy(e->tracker);
     beat_clock_destroy(e->beat_clock);
+    fx_chain_destroy(e->chain);
     fx_delay_destroy(e->delay);
     fx_tremolo_destroy(e->tremolo);
+    output_destroy(e->output);
     free(e);
 }
 
@@ -113,6 +123,8 @@ EXPORT engine_t *engine_create(void)
     };
     const fx_tremolo_config_t tremolo_config = {.sample_rate_hz = AUDIO_SAMPLE_RATE_HZ};
 
+    const output_config_t output_config = {.sample_rate_hz = AUDIO_SAMPLE_RATE_HZ};
+
     engine_t *e = calloc(1, sizeof(*e));
     if (e == NULL) return NULL;
     e->novelty     = novelty_create(&novelty_config);
@@ -121,10 +133,23 @@ EXPORT engine_t *engine_create(void)
     e->beat_clock  = beat_clock_create(&beat_clock_config);
     e->delay       = fx_delay_create(&delay_config);
     e->tremolo     = fx_tremolo_create(&tremolo_config);
+    e->output      = output_create(&output_config);
     e->last_phase  = -1.0f;
     e->since_click = -1;
     e->click_wait  = -1;
-    if (!e->novelty || !e->tempogram || !e->tracker || !e->beat_clock || !e->delay || !e->tremolo) {
+    if (!e->novelty || !e->tempogram || !e->tracker || !e->beat_clock || !e->delay || !e->tremolo ||
+        !e->output) {
+        engine_destroy(e);
+        return NULL;
+    }
+
+    const fx_chain_config_t chain_config = {
+        .sample_rate_hz = AUDIO_SAMPLE_RATE_HZ,
+        .delay          = e->delay,
+        .tremolo        = e->tremolo,
+    };
+    e->chain = fx_chain_create(&chain_config);
+    if (e->chain == NULL) {
         engine_destroy(e);
         return NULL;
     }
@@ -229,7 +254,7 @@ static void make_click(engine_t *e, const controls_t *c, float *click)
   Run the pedal on some audio.
 
   @param in           Mono, -1 to 1
-  @param out          Filled with num_samples left and right pairs, both the same: the pedal is mono
+  @param out          Filled with num_samples left and right pairs. See output.h for what is on which side
   @param num_samples  A multiple of AUDIO_BLOCK_SAMPLES
  */
 EXPORT void engine_process(engine_t *e, const controls_t *c, const float *in, float *out,
@@ -248,10 +273,9 @@ EXPORT void engine_process(engine_t *e, const controls_t *c, const float *in, fl
         fx_delay_set_feedback(e->delay, c->feedback);
         fx_delay_set_enabled(e->delay, c->delay_on);
         fx_delay_set_bpm(e->delay, e->beat.bpm);
-        fx_delay_set_note(e->delay, c->note);
-        fx_delay_process(e->delay, block, block, AUDIO_BLOCK_SAMPLES);
+        fx_delay_set_note(e->delay, c->delay_note);
 
-        fx_tremolo_set_note(e->tremolo, c->note);
+        fx_tremolo_set_note(e->tremolo, c->tremolo_note);
         fx_tremolo_set_depth(e->tremolo, c->depth);
         fx_tremolo_set_enabled(e->tremolo, c->tremolo_on);
         fx_tremolo_set_bpm(e->tremolo, e->beat.bpm);
@@ -259,13 +283,19 @@ EXPORT void engine_process(engine_t *e, const controls_t *c, const float *in, fl
             fx_tremolo_set_phase(e->tremolo, e->beat.phase);
             e->last_phase = e->beat.phase;
         }
-        fx_tremolo_process(e->tremolo, block, block, AUDIO_BLOCK_SAMPLES);
+
+        fx_chain_set_tremolo_first(e->chain, c->tremolo_first);
+        fx_chain_process(e->chain, block, block, AUDIO_BLOCK_SAMPLES);
 
         make_click(e, c, click);
+
+        // From here on, block is the left side and click the right side, as in task_audio.c
+        output_set_gain(e->output, c->output_gain);
+        output_set_mixed(e->output, c->output_mixed);
+        output_process(e->output, block, click, block, click, AUDIO_BLOCK_SAMPLES);
         for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
-            float mixed = dsp_clamp(block[i] + click[i], -1.0f, 1.0f);
-            out[2 * (start + i)]     = mixed;
-            out[2 * (start + i) + 1] = mixed;
+            out[2 * (start + i)]     = block[i];
+            out[2 * (start + i) + 1] = click[i];
         }
 
         status->state       = e->tracked.state;

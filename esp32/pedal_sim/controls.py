@@ -8,11 +8,12 @@ KNOB_MIX_MAX = 0.6
 KNOB_REPEATS_MAX = 66   # until 60 dB quieter
 KNOB_DEAD_ZONE = 0.02   # at each end, so that fully left is really 0
 NOTE_OVERLAP = 0.02     # how far past a border the Note knob must go before it changes
+NOTE_TURNED = 0.03      # moving the Note knob this far while Delay or Tremolo is down is on purpose
 
 TAP_TIMEOUT_SEC = 1.5   # a longer gap starts a new count
 TAP_MIN_SEC = 0.2       # a shorter one is the switch bouncing
 HOLD_PRESS_SEC = 1.0    # keeping Tap / Hold down this long holds the tempo, or follows again.
-                        # Keeping Click down this long listens again
+                        # Click listens again, and Delay or Tremolo puts that effect first
 TAP_MAX_COUNT = 5       # taps to average over
 TAP_RATIO_TOL = 0.06    # how close to half or double the tracked tempo counts as correcting it
 PEAK_HOLD_SEC = 2.0     # how long the input level keeps showing the loudest peak
@@ -22,6 +23,7 @@ BPM_START = 120             # for the effects at power-on, until there is a beat
 REPEAT_AFTER_SEC = 0.5      # holding a - or + button repeats it after this long
 REPEAT_EVERY_SEC = 0.1
 VOLUME_MAX, VOLUME_START = 9, 5
+OUTPUT_DB_MIN, OUTPUT_DB_MAX, OUTPUT_DB_STEP = -20, 6, 2  # the output gain. 0 at power-on
 
 DRIFT_ON = 0.006        # the slower or faster light comes on at this much drift
 DRIFT_OFF = 0.004       # and goes off below this. Lower, so that it does not flicker at the limit
@@ -53,6 +55,32 @@ def note_index(turn, current):
     if current / 4 - NOTE_OVERLAP <= turn <= (current + 1) / 4 + NOTE_OVERLAP:
         return current
     return min(3, int(turn * 4))
+
+
+class Notes:
+    """The note of each effect. The Note knob sets both, or only the one whose switch is down."""
+
+    def __init__(self):
+        self.position = 0   # of the knob, as an index in NOTES
+        self.delay = self.tremolo = 0
+        self.pressed_at = None  # where the knob was when a switch went down
+
+    def update(self, turn, delay_down, tremolo_down):
+        """Call often. Returns True while a switch is down to set its note, and not for a press of its own."""
+        any_down = delay_down or tremolo_down
+        if not any_down:
+            self.pressed_at = None
+        elif self.pressed_at is None:
+            self.pressed_at = turn
+
+        position = note_index(turn, self.position)
+        if position != self.position:
+            self.position = position
+            if delay_down or not any_down:
+                self.delay = position
+            if tremolo_down or not any_down:
+                self.tremolo = position
+        return any_down and abs(turn - self.pressed_at) > NOTE_TURNED
 
 
 class Tempo:
@@ -134,7 +162,7 @@ class Tempo:
 
 
 class HoldSwitch:
-    """The Click switch: a short press does one thing, and keeping it down another.
+    """A switch where a short press does one thing, and keeping it down another.
 
     A short press only counts when it comes up, because until then it could still become a long one.
     """
@@ -149,6 +177,10 @@ class HoldSwitch:
         """Returns True if it was a short press."""
         short, self.down_since = self.down_since is not None, None
         return short
+
+    def cancel(self):
+        """This press was for something else: it is not a short one, and will not become a long one."""
+        self.down_since = None
 
     def check_hold(self, now):
         """Call often. Returns True once, when it has been down long enough."""
@@ -193,6 +225,17 @@ class PeakHold:
 def click_level(volume):
     """Loudness of the click for volume 0 to VOLUME_MAX. 0 is silent."""
     return 0.25 * 10 ** (3 * (volume - VOLUME_START) / 20) if volume else 0.0
+
+
+def output_step(db, step):
+    """The output gain in dB after one press of - or +, for step -1 or 1. Stops at both ends."""
+    after = db + step * OUTPUT_DB_STEP
+    return after if OUTPUT_DB_MIN <= after <= OUTPUT_DB_MAX else db
+
+
+def output_gain(db):
+    """What to multiply the sound by. 1 for 0 dB."""
+    return 10 ** (db / 20)
 
 
 class SettledTempo:

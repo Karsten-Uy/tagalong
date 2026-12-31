@@ -9,6 +9,7 @@ real logic should be here
 #include "audio_source.h"
 #include "driver_audio.h"
 #include "driver_control.h"
+#include "driver_display.h"
 #include "driver_midi.h"
 #include "esp_err.h"
 #include "esp_log.h"
@@ -61,6 +62,16 @@ void app_main(void) {
     };
     ESP_ERROR_CHECK(driver_control_init(&driver_control_cfg));
 
+    driver_display_config_t driver_display_cfg = {
+        .pin_clk    = DISPLAY_PIN_CLK,
+        .pin_dio    = DISPLAY_PIN_DIO,
+        .brightness = DISPLAY_BRIGHTNESS,
+    };
+    // Not ESP_ERROR_CHECK: a loose display wire must not stop the sound
+    if (driver_display_init(&driver_display_cfg) != ESP_OK) {
+        ESP_LOGW(TAG, "the display does not answer");
+    }
+
 
     // ---------------------------------------------
     // Create tasks and verify that they are created fine
@@ -68,6 +79,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(task_tempogram_start(&links));
     ESP_ERROR_CHECK(task_novelty_start(&links));
     ESP_ERROR_CHECK(task_controls_start(&links));
+    ESP_ERROR_CHECK(task_display_start(&links));
     ESP_ERROR_CHECK(task_audio_start(&links));
 
     // once a second log the current tempo

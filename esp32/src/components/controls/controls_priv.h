@@ -42,5 +42,11 @@
 #define BEAT_FADE_SEC      0.08f  // how fast each flash of the beat light fades
 #define BEAT_DIM           0.35f  // brightness of a flash when the beat may be lost
 
+// Display
+#define DISPLAY_MESSAGE_MS  1000 // how long a new output mode or CLIP stays on
+#define DISPLAY_BPM_MS      1000 // how often a tracked tempo may change, or its last digit flickers
+#define DISPLAY_BLINK_MS    1000 // from one blink of the starting tempo to the next
+#define DISPLAY_BLINK_ON_MS 600  // how much of that it is on
+
 // How often the histories in controls_status.h store a value
 #define HISTORY_STEP_MS    100

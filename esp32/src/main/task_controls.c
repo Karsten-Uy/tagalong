@@ -31,7 +31,7 @@ static controls_settled_t settled;
 static controls_drift_lights_t drift_lights;
 static int note_position;
 static int click_volume = CONTROLS_VOLUME_START;
-static int output_db;          // the output gain
+static int output_db;           // the output gain
 static bool volume_sets_output; // true: Volume - and + change output_db, not click_volume
 
 /**
@@ -319,6 +319,8 @@ static void controls_task(void *arg)
         // the newest settings matter
         settings.click_level = controls_click_level(click_volume);
         settings.output_gain = controls_output_gain(output_db);
+        settings.output_db = output_db;
+        settings.volume_sets_output = volume_sets_output;
         settings.beat.held = tempo.held;
         settings.beat.held_bpm = tempo.held_bpm;
         settings.beat.start_bpm = tempo.start_bpm;

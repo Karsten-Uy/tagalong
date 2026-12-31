@@ -42,6 +42,8 @@ typedef struct {
     float click_level; // loudest sample of the click, 0 to 1
     float output_gain; // for the guitar and the click; 1 = unchanged
     bool output_mixed; // true: the click is on the left too. false: only on the right
+    int output_db;     // output_gain in decibels, for the display
+    bool volume_sets_output; // Volume - and + change the output gain now
 
     beat_clock_settings_t beat; // held and starting tempo, and the taps
     float hint_bpm;             // the last tempo the player set; 0 = none yet
@@ -62,6 +64,7 @@ typedef struct {
     atomic_uint dropped_frames; // the tempogram task fell behind
     atomic_uint failed_writes;  // the audio output stopped
     atomic_uint failed_reads;   // the audio input stopped
+    atomic_uint clipped_blocks; // the guitar was too loud for the input
 } task_links_t;
 
 // The beat to use, from the novelty task
@@ -89,4 +92,5 @@ esp_err_t tasks_create_links(task_links_t *links);
 esp_err_t task_tempogram_start(task_links_t *links);
 esp_err_t task_novelty_start(task_links_t *links);
 esp_err_t task_controls_start(task_links_t *links); // needs driver_control_init first
+esp_err_t task_display_start(task_links_t *links);  // needs driver_display_init first
 esp_err_t task_audio_start(task_links_t *links);    // needs driver_audio_init first

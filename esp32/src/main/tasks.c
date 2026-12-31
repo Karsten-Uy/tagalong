@@ -23,6 +23,7 @@ esp_err_t tasks_create_links(task_links_t *links)
     links->dropped_frames = 0;
     links->failed_writes = 0;
     links->failed_reads = 0;
+    links->clipped_blocks = 0;
 
     // If they are NULL, that means the chip ran out of memory and return that status
     if (links->blocks == NULL || links->frames == NULL || links->measurements == NULL ||

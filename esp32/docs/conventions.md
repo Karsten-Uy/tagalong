@@ -87,3 +87,5 @@ Where should a constant that sets how something behaves be defined?
 - how should structs be documented, with docstrings as well?
 - when to use uint32_t vs int, specifically the *32* variants
 - we need to do a pass for any test only components, like in audio_in_driver and the audio_in dirver should be merged in with audio_driver or audio_driver be renamed audio_out_driver
+- should seperate compound boolean conditions have a brackets aorund it
+- shuld everything be allocaed at init or crete and all other functions do NOT allocate

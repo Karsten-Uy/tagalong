@@ -23,6 +23,10 @@
 #define AUDIO_READ_TIMEOUT_MS 100  // the same for the input
 #define AUDIO_LIVE_INPUT 1         // 1: play the guitar; 0: the clip in flash
 
+// A louder input sample is at the end of the ADC's range. Below 1, because the input does not rest
+// exactly in the middle of that range
+#define AUDIO_CLIPPED_LEVEL 0.9f
+
 #define AUDIO_PIN_BCLK 15
 #define AUDIO_PIN_LRCK 16
 #define AUDIO_PIN_DOUT 17
@@ -63,6 +67,8 @@
 #define DISPLAY_PIN_CLK 9
 #define DISPLAY_PIN_DIO 7
 #define DISPLAY_BRIGHTNESS 2 // 0 to 7
+#define DISPLAY_UPDATE_MS 50   // how often to look for a new text
+#define DISPLAY_RETRY_MS 1000  // extra wait when the display does not answer
 
 // ---- driver_midi ------------------------------------------------------------
 #define MIDI_DEVICE_NAME "autoMD"
@@ -85,6 +91,9 @@
 #define TEMPOGRAM_TASK_CORE 0
 #define TEMPOGRAM_TASK_PRIORITY 5
 #define TEMPOGRAM_TASK_STACK_BYTES 4096
+#define DISPLAY_TASK_CORE 0
+#define DISPLAY_TASK_PRIORITY 3 // below everything: it keeps the core busy while it sends
+#define DISPLAY_TASK_STACK_BYTES 4096
 
 // How much can wait between two tasks before some is dropped
 #define LINK_BLOCKS 8  // audio to novelty: 25 ms

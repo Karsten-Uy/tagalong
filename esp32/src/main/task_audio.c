@@ -10,6 +10,7 @@
 #include "output.h"
 #include "tasks.h"
 #include "tracker.h"
+#include <math.h>
 #include <string.h>
 
 // Only this task uses these
@@ -23,6 +24,24 @@ static output_t *output;
 
 // Until the first ones arrive
 static pedal_settings_t settings = {.beat.start_bpm = TEMPO_MIN_BPM, .output_gain = 1.0f};
+
+/**
+  Look for samples at the end of the input's range.
+
+  @param samples      Straight from the input, before the gate and the effects
+  @param num_samples  Number of samples
+  @return true if any of them is louder than AUDIO_CLIPPED_LEVEL
+ */
+static bool has_clipped(const float *samples, int num_samples)
+{
+    // Samples go below 0 too, so compare how far each one is from 0
+    for (int i = 0; i < num_samples; i++) {
+        if (fabsf(samples[i]) > AUDIO_CLIPPED_LEVEL) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /**
   Plays the audio through the effects, and passes a copy of each block to the novelty task.
@@ -39,6 +58,12 @@ static void audio_task(void *arg)
         // Get the next block of audio. If that fails, the block is silent
         if (audio_source_read(block, AUDIO_BLOCK_SAMPLES) != ESP_OK) {
             atomic_fetch_add(&links->failed_reads, 1);
+        }
+
+        // Count the blocks that were too loud for the input. This must come before anything changes
+        // the block
+        if (has_clipped(block, AUDIO_BLOCK_SAMPLES)) {
+            atomic_fetch_add(&links->clipped_blocks, 1);
         }
 
         // Pass on a copy before the effects, so that the tracker hears the playing and not the

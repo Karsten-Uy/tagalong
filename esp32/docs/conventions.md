@@ -79,13 +79,18 @@ Where should a constant that sets how something behaves be defined?
 # more
 - How static variable should be defined, at top of file
 - should footswitch params be renamed FOOTSWITCH so that is not confused with a switch thats not a button
-- I should apply the C/C++ extension linting to ALL files
 - for naming variables, should they follow the type when they are clearly meant to represent something with a suffix. click_switch as hold in task_controls is confusing me
 - should controls_tempo_check_hold return a bool instea dof storing the result as state in tempo
 - should comments  go at the end of lines or on top or bottom of lines, for control statements this is especially confusing
 - should simple 1 line if statements have brackets
 - how should structs be documented, with docstrings as well?
 - when to use uint32_t vs int, specifically the *32* variants
-- we need to do a pass for any test only components, like in audio_in_driver and the audio_in dirver should be merged in with audio_driver or audio_driver be renamed audio_out_driver
 - should seperate compound boolean conditions have a brackets aorund it
 - shuld everything be allocaed at init or crete and all other functions do NOT allocate
+- should the fx be split into seperate folders to follow the convention of 1 create/initializer per folder
+
+## Need to todos
+- need to do a pass to see if any structs can be merged to simplify stuff, especially for controls
+- we need to do a pass for any test only components, like in audio_in_driver and the audio_in dirver should be merged in with audio_driver or audio_driver be renamed audio_out_driver
+- I should apply the C/C++ extension linting to ALL files
+- need to do a magic number check

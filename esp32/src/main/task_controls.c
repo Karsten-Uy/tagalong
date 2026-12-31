@@ -24,12 +24,14 @@ static const fx_note_t NOTES[CONTROLS_NOTE_COUNT] = {
 // Only this task uses these
 static pedal_settings_t settings; // what the player wants, sent to the other tasks
 static controls_tempo_t tempo;
+static controls_notes_t notes;
+static controls_hold_t delay_switch;
+static controls_hold_t tremolo_switch;
 static controls_hold_t click_switch;
 static controls_hold_t level_button;
 static controls_repeat_t button_repeat; // one is enough: only one button can be read at a time
 static controls_settled_t settled;
 static controls_drift_lights_t drift_lights;
-static int note_position;
 static int click_volume = CONTROLS_VOLUME_START;
 static int output_db;           // the output gain
 static bool volume_sets_output; // true: Volume - and + change output_db, not click_volume
@@ -37,18 +39,27 @@ static bool volume_sets_output; // true: Volume - and + change output_db, not cl
 /**
   Turn the positions of the four knobs into settings.
 
-  @param pot  The position of each knob, 0 to 1
+  @param pot   The position of each knob, 0 to 1
+  @param down  Which switches are down now
  */
-static void update_knobs(const float pot[DRIVER_CONTROL_POT_COUNT])
+static void update_knobs(const float pot[DRIVER_CONTROL_POT_COUNT],
+                         const bool down[DRIVER_CONTROL_SWITCH_COUNT])
 {
     // Each knob has its own curve, so that its whole turn is useful
     settings.mix = controls_mix(pot[DRIVER_CONTROL_POT_MIX]);
     settings.feedback = controls_feedback(pot[DRIVER_CONTROL_POT_FEEDBACK]);
     settings.depth = controls_knob(pot[DRIVER_CONTROL_POT_DEPTH]);
 
-    // The Note knob needs its last position too, so that it does not flicker near a border
-    note_position = controls_note_index(pot[DRIVER_CONTROL_POT_NOTE], note_position);
-    settings.note = NOTES[note_position];
+    // Turning Note while Delay or Tremolo is down sets only that effect's note. The press was
+    // for that, so it must not also turn the effect on or off, or change the order
+    if (controls_notes_update(&notes, pot[DRIVER_CONTROL_POT_NOTE],
+                              down[DRIVER_CONTROL_SWITCH_DELAY],
+                              down[DRIVER_CONTROL_SWITCH_TREMOLO])) {
+        controls_hold_cancel(&delay_switch);
+        controls_hold_cancel(&tremolo_switch);
+    }
+    settings.delay_note = NOTES[notes.delay];
+    settings.tremolo_note = NOTES[notes.tremolo];
 }
 
 /**
@@ -74,12 +85,31 @@ static void update_switches(const bool down[DRIVER_CONTROL_SWITCH_COUNT], uint32
         was_down[i] = down[i];
     }
 
-    // Delay and Tremolo: on or off. They have no long press, so they can act at once
+    // Delay and Tremolo: on or off. They act on the release, because until then the press could
+    // still become a long one, or be for turning the Note knob
     if (pressed[DRIVER_CONTROL_SWITCH_DELAY]) {
-        settings.delay_on = !settings.delay_on;
+        controls_hold_press(&delay_switch, now_ms);
     }
     if (pressed[DRIVER_CONTROL_SWITCH_TREMOLO]) {
-        settings.tremolo_on = !settings.tremolo_on;
+        controls_hold_press(&tremolo_switch, now_ms);
+    }
+    if (released[DRIVER_CONTROL_SWITCH_DELAY]) {
+        if (controls_hold_release(&delay_switch)) {
+            settings.delay_on = !settings.delay_on;
+        }
+    }
+    if (released[DRIVER_CONTROL_SWITCH_TREMOLO]) {
+        if (controls_hold_release(&tremolo_switch)) {
+            settings.tremolo_on = !settings.tremolo_on;
+        }
+    }
+
+    // Kept down: put that effect first. Look on every call, because time passes while the switch
+    // does not change
+    if (controls_hold_check(&delay_switch, now_ms)) {
+        settings.tremolo_first = false;
+    } else if (controls_hold_check(&tremolo_switch, now_ms)) {
+        settings.tremolo_first = true;
     }
 
     // Tap: acts on the press, because that is when the beat is. If the tap set the tempo, count it,
@@ -102,7 +132,7 @@ static void update_switches(const bool down[DRIVER_CONTROL_SWITCH_COUNT], uint32
         }
     }
 
-    // The long presses. Look on every call: time passes while the switch does not change.
+    // The other long presses. Look on every call: time passes while the switch does not change.
     // Tap: hold the tempo, or follow the playing again
     controls_tempo_check_hold(&tempo, now_ms, tracked_bpm);
 
@@ -311,7 +341,7 @@ static void controls_task(void *arg)
 
         // What the player does. This changes settings, tempo, click_volume and
         // output_db
-        update_knobs(state.pot);
+        update_knobs(state.pot, state.switch_down);
         update_switches(state.switch_down, now_ms, tracked_bpm);
         update_buttons(state.button, now_ms, tracked_bpm);
 

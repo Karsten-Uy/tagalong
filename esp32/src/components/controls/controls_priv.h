@@ -12,6 +12,8 @@
 #define KNOB_DEAD_ZONE     0.02f // at each end, so that fully left is really 0
 #define NOTE_OVERLAP       0.02f // how far past a border the Note knob must go before it changes
 
+#define NOTE_TURNED        0.03f // the Note knob moved this far on purpose, and not from noise
+
 // Click volume
 #define CLICK_LEVEL_START  0.25f // loudness at CONTROLS_VOLUME_START
 #define CLICK_STEP_DB      3.0f  // per volume step

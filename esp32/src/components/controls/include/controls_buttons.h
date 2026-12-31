@@ -44,6 +44,13 @@ void controls_hold_press(controls_hold_t *hold, uint32_t now_ms);
 bool controls_hold_release(controls_hold_t *hold);
 
 /**
+  This press was for something else: it is not a short one, and will not become a long one.
+
+  @param hold  The switch
+ */
+void controls_hold_cancel(controls_hold_t *hold);
+
+/**
   Notice a long press, without waiting for the release. Call every time the switches are read.
 
   @param hold    The switch

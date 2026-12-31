@@ -83,6 +83,29 @@ static void test_hold_can_be_used_again(void)
 }
 
 /*
+  Overview:        A cancelled press does nothing, and the next one works again.
+  In scope:        controls_hold_cancel, during a press and without one
+  Out of scope:    Why a press is cancelled
+  Stimulus:        Down at 0, cancelled at 300 ms, kept down for 2 s, then up. Then a short press,
+                   with a cancel before it
+  Pass conditions: The first press is not long and not short. The second one is short
+*/
+static void test_cancel(void)
+{
+    controls_hold_press(&hold, 0);
+    TEST_ASSERT_FALSE(controls_hold_check(&hold, 300));
+    controls_hold_cancel(&hold);
+    for (uint32_t t = 310; t <= 2000; t += STEP_MS) {
+        TEST_ASSERT_FALSE(controls_hold_check(&hold, t));
+    }
+    TEST_ASSERT_FALSE(controls_hold_release(&hold));
+
+    controls_hold_cancel(&hold);
+    controls_hold_press(&hold, 3000);
+    TEST_ASSERT_TRUE(controls_hold_release(&hold));
+}
+
+/*
   Overview:        Nothing happens when nothing was pressed.
   In scope:        Structs that are all zeros, at a time long after 0
   Out of scope:    After a press (the other tests)
@@ -162,6 +185,7 @@ int main(void)
     RUN_TEST(test_short_press);
     RUN_TEST(test_long_press);
     RUN_TEST(test_hold_can_be_used_again);
+    RUN_TEST(test_cancel);
     RUN_TEST(test_nothing_without_a_press);
     RUN_TEST(test_repeat);
     RUN_TEST(test_late_checks_do_not_slow_repeats);

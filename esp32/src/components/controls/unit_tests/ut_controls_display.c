@@ -116,6 +116,28 @@ static void test_output_mode(void)
 }
 
 /*
+  Overview:        A new order of the effects shows for a moment.
+  In scope:        Both orders, and the end of the message
+  Out of scope:    The Delay and Tremolo switches
+  Stimulus:        Tremolo first at 10 ms, delay first again at 5000 ms
+  Pass Conditions: Nothing at power-on; "t-d" and "d-t" for DISPLAY_MESSAGE_MS, then the tempo
+*/
+static void test_effect_order(void)
+{
+    input.held = true;
+    input.held_bpm = 130.0f;
+    TEST_ASSERT_EQUAL_STRING("130", text_at(0));
+
+    input.tremolo_first = true;
+    TEST_ASSERT_EQUAL_STRING("t-d", text_at(10));
+    TEST_ASSERT_EQUAL_STRING("t-d", text_at(10 + DISPLAY_MESSAGE_MS - 1));
+    TEST_ASSERT_EQUAL_STRING("130", text_at(10 + DISPLAY_MESSAGE_MS));
+
+    input.tremolo_first = false;
+    TEST_ASSERT_EQUAL_STRING("d-t", text_at(5000));
+}
+
+/*
   Overview:        The gain always fills the display.
   In scope:        Lowest, 0 and highest gain, and going back to the tempo
   Out of scope:    The gain itself
@@ -212,6 +234,7 @@ int main(void)
     RUN_TEST(test_tracked_is_calm);
     RUN_TEST(test_held);
     RUN_TEST(test_output_mode);
+    RUN_TEST(test_effect_order);
     RUN_TEST(test_output_gain);
     RUN_TEST(test_clip);
     RUN_TEST(test_order);

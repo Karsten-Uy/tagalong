@@ -159,6 +159,92 @@ static void test_output_gain(void)
     TEST_ASSERT_FLOAT_WITHIN(1e-5f, 0.1f, controls_output_gain(-20));
 }
 
+/*
+  Overview:        The Note knob on its own sets both notes.
+  In scope:        controls_notes_update without a switch
+  Out of scope:    The borders between the notes (controls_note_index)
+  Stimulus:        The knob in the second part, then in the last one
+  Pass conditions: Both notes follow, and it never returns true
+*/
+static void test_notes_both(void)
+{
+    controls_notes_t notes = {0};
+    TEST_ASSERT_FALSE(controls_notes_update(&notes, 0.4f, false, false));
+    TEST_ASSERT_EQUAL(1, notes.delay);
+    TEST_ASSERT_EQUAL(1, notes.tremolo);
+    TEST_ASSERT_FALSE(controls_notes_update(&notes, 0.9f, false, false));
+    TEST_ASSERT_EQUAL(3, notes.delay);
+    TEST_ASSERT_EQUAL(3, notes.tremolo);
+}
+
+/*
+  Overview:        While a switch is down, only its effect gets the new note.
+  In scope:        Tremolo, Delay and both switches, and both directions of the knob
+  Out of scope:    Turning it on and off
+  Stimulus:        Each switch down, and the knob to another part
+  Pass conditions: Only the notes of the switches that are down change
+*/
+static void test_notes_one(void)
+{
+    controls_notes_t notes = {0};
+    controls_notes_update(&notes, 0.4f, false, false);
+
+    controls_notes_update(&notes, 0.4f, false, true);
+    TEST_ASSERT_TRUE(controls_notes_update(&notes, 0.6f, false, true));
+    TEST_ASSERT_EQUAL(1, notes.delay);
+    TEST_ASSERT_EQUAL(2, notes.tremolo);
+    controls_notes_update(&notes, 0.6f, false, false);
+
+    controls_notes_update(&notes, 0.6f, true, false);
+    TEST_ASSERT_TRUE(controls_notes_update(&notes, 0.1f, true, false));
+    TEST_ASSERT_EQUAL(0, notes.delay);
+    TEST_ASSERT_EQUAL(2, notes.tremolo);
+    controls_notes_update(&notes, 0.1f, false, false);
+
+    controls_notes_update(&notes, 0.1f, true, true);
+    TEST_ASSERT_TRUE(controls_notes_update(&notes, 0.9f, true, true));
+    TEST_ASSERT_EQUAL(3, notes.delay);
+    TEST_ASSERT_EQUAL(3, notes.tremolo);
+}
+
+/*
+  Overview:        Noise on the knob is not a turn, so that a normal press still works.
+  In scope:        A small and a larger move while a switch is down, and a second press
+  Out of scope:    What a normal press does
+  Stimulus:        Tremolo down at 0.40, then the knob at 0.42 and 0.45. Up, and down again at 0.45
+  Pass conditions: True only at 0.45 in the first press. The second one counts from 0.45
+*/
+static void test_notes_ignore_noise(void)
+{
+    controls_notes_t notes = {0};
+    controls_notes_update(&notes, 0.4f, false, false);
+    TEST_ASSERT_FALSE(controls_notes_update(&notes, 0.40f, false, true));
+    TEST_ASSERT_FALSE(controls_notes_update(&notes, 0.42f, false, true));
+    TEST_ASSERT_TRUE(controls_notes_update(&notes, 0.45f, false, true));
+    TEST_ASSERT_FALSE(controls_notes_update(&notes, 0.45f, false, false));
+    TEST_ASSERT_FALSE(controls_notes_update(&notes, 0.45f, false, true));
+}
+
+/*
+  Overview:        Letting go of a switch keeps the two notes different.
+  In scope:        After the release, without and then with a turn of the knob
+  Out of scope:    Setting them (test_notes_one)
+  Stimulus:        Different notes, the switch up, then the knob to another part
+  Pass conditions: Nothing changes until the knob moves, and then both change
+*/
+static void test_notes_stay_after_release(void)
+{
+    controls_notes_t notes = {0};
+    controls_notes_update(&notes, 0.4f, false, true);
+    TEST_ASSERT_EQUAL(1, notes.tremolo);
+    controls_notes_update(&notes, 0.4f, false, false);
+    TEST_ASSERT_EQUAL(0, notes.delay);
+    TEST_ASSERT_EQUAL(1, notes.tremolo);
+    controls_notes_update(&notes, 0.9f, false, false);
+    TEST_ASSERT_EQUAL(3, notes.delay);
+    TEST_ASSERT_EQUAL(3, notes.tremolo);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -169,5 +255,9 @@ int main(void)
     RUN_TEST(test_note_does_not_flicker_at_a_border);
     RUN_TEST(test_click_level);
     RUN_TEST(test_output_gain);
+    RUN_TEST(test_notes_both);
+    RUN_TEST(test_notes_one);
+    RUN_TEST(test_notes_ignore_noise);
+    RUN_TEST(test_notes_stay_after_release);
     return UNITY_END();
 }

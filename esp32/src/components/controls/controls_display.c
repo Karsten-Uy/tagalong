@@ -18,6 +18,11 @@ void controls_display_update(controls_display_t *display, uint32_t now_ms,
         display->clip_on = true;
         display->clip_ms = now_ms;
     }
+    if (display->last_tremolo_first != input->tremolo_first) {
+        display->last_tremolo_first = input->tremolo_first;
+        display->order_on = true;
+        display->order_ms = now_ms;
+    }
 
     // End the messages that have been on for long enough. The subtraction also works when the time
     // starts over at 0
@@ -26,6 +31,9 @@ void controls_display_update(controls_display_t *display, uint32_t now_ms,
     }
     if (now_ms - display->clip_ms >= DISPLAY_MESSAGE_MS) {
         display->clip_on = false;
+    }
+    if (now_ms - display->order_ms >= DISPLAY_MESSAGE_MS) {
+        display->order_on = false;
     }
 
     // Forget the old tracked tempo, so that the next one shows at once
@@ -36,6 +44,8 @@ void controls_display_update(controls_display_t *display, uint32_t now_ms,
     // The first one that is true wins
     if (display->mode_on) {
         snprintf(text, CONTROLS_DISPLAY_TEXT_SIZE, "%s", input->output_mixed ? "both" : "SPLt");
+    } else if (display->order_on) {
+        snprintf(text, CONTROLS_DISPLAY_TEXT_SIZE, "%s", input->tremolo_first ? "t-d" : "d-t");
     } else if (input->sets_output) {
         snprintf(text, CONTROLS_DISPLAY_TEXT_SIZE, "G%3d", input->output_db);
     } else if (display->clip_on) {

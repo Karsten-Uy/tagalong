@@ -16,6 +16,8 @@ bool controls_hold_release(controls_hold_t *hold)
     return was_short;
 }
 
+void controls_hold_cancel(controls_hold_t *hold) { hold->down = false; }
+
 bool controls_hold_check(controls_hold_t *hold, uint32_t now_ms)
 {
     // Not down or not down for long enough

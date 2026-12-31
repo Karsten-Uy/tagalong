@@ -40,6 +40,7 @@ static void display_task(void *arg)
             .output_mixed = settings.output_mixed,
             .sets_output = settings.volume_sets_output,
             .output_db = settings.output_db,
+            .tremolo_first = settings.tremolo_first,
             .clip_count = atomic_load(&links->clipped_blocks),
         };
 

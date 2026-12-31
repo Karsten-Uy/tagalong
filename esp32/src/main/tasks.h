@@ -35,7 +35,9 @@ typedef struct {
     float mix; // for the effects: see the setters in fx_delay.h and fx_tremolo.h
     float feedback;
     float depth;
-    fx_note_t note;
+    fx_note_t delay_note;
+    fx_note_t tremolo_note;
+    bool tremolo_first; // true: tremolo, then delay. false: delay, then tremolo
     bool delay_on;
     bool tremolo_on;
     bool click_on;

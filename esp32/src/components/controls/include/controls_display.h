@@ -21,6 +21,7 @@ typedef struct {
     bool     output_mixed;
     bool     sets_output; // Volume - and + set the output gain now
     int      output_db;   // the output gain, in decibels
+    bool     tremolo_first; // the order of the effects
     unsigned clip_count;  // higher than last time: the input was too loud since then
 } controls_display_input_t;
 
@@ -29,6 +30,9 @@ typedef struct {
     bool     last_mixed;      // output_mixed at the last call
     bool     mode_on;         // the output mode is on the display since mode_ms
     uint32_t mode_ms;
+    bool     last_tremolo_first; // the same three for the order of the effects
+    bool     order_on;
+    uint32_t order_ms;
     unsigned last_clip_count; // clip_count at the last call
     bool     clip_on;         // CLIP is on since clip_ms
     uint32_t clip_ms;
@@ -40,6 +44,7 @@ typedef struct {
   The text for this moment. The first of these that is true:
 
     the output mode changed         "SPLt" or "both", for DISPLAY_MESSAGE_MS
+    the order of the effects changed  "t-d" or "d-t", for DISPLAY_MESSAGE_MS
     Volume sets the output gain     "G -4"
     the input was too loud          "CLIP", for DISPLAY_MESSAGE_MS
     the tempo is held               held_bpm

@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -50,6 +51,30 @@ float controls_feedback(float turn);
           eighth triplet
  */
 int controls_note_index(float turn, int current);
+
+// The note of each effect, as positions of the Note knob. Start with all zeros. Read delay and
+// tremolo directly; change them only through controls_notes_update
+typedef struct {
+    int   delay;
+    int   tremolo;
+    int   position;   // of the knob now
+    bool  switch_down; // Delay or Tremolo was down at the last call
+    float down_turn;  // where the knob was when it went down
+} controls_notes_t;
+
+/**
+  The Note knob sets both notes. While Delay or Tremolo is down, it sets only the note of that
+  effect. If both are down, it sets both.
+
+  @param notes         The notes
+  @param turn          The Note knob's position
+  @param delay_down    The Delay switch is down
+  @param tremolo_down  The Tremolo switch is down
+  @return true while a switch is down and the knob has moved by more than NOTE_TURNED since it
+          went down
+ */
+bool controls_notes_update(controls_notes_t *notes, float turn, bool delay_down,
+                           bool tremolo_down);
 
 /**
   @param volume  0 to CONTROLS_VOLUME_MAX

@@ -51,6 +51,33 @@ int controls_note_index(float turn, int current)
     return position < CONTROLS_NOTE_COUNT ? position : CONTROLS_NOTE_COUNT - 1;
 }
 
+bool controls_notes_update(controls_notes_t *notes, float turn, bool delay_down, bool tremolo_down)
+{
+    // A switch goes down: remember where the knob is, to notice when it is turned
+    bool any_down = delay_down || tremolo_down;
+    if (any_down && !notes->switch_down) {
+        notes->down_turn = turn;
+    }
+    notes->switch_down = any_down;
+
+    // Only when the knob reaches another position. Otherwise, letting go of a switch would make
+    // both notes the same again
+    int note_idx = controls_note_index(turn, notes->position);
+    if (note_idx != notes->position) {
+        notes->position = note_idx;
+        // Each effect follows if its own switch is down, or if none is
+        if (delay_down || !any_down) {
+            notes->delay = note_idx;
+        }
+        if (tremolo_down || !any_down) {
+            notes->tremolo = note_idx;
+        }
+    }
+
+    // A small move is only noise, and must not spoil a normal press
+    return any_down && fabsf(turn - notes->down_turn) > NOTE_TURNED;
+}
+
 float controls_click_level(int volume)
 {
     // Volume 0 is really off. The formula below would only make it quiet

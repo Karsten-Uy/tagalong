@@ -5,6 +5,7 @@
 #include "driver_audio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "fx_chain.h"
 #include "fx_delay.h"
 #include "fx_tremolo.h"
 #include "output.h"
@@ -19,6 +20,7 @@ static float click_block[AUDIO_BLOCK_SAMPLES];
 static denoise_t *denoise;
 static fx_delay_t *delay;
 static fx_tremolo_t *tremolo;
+static fx_chain_t *chain;
 static click_t *click;
 static output_t *output;
 
@@ -95,13 +97,14 @@ static void audio_task(void *arg)
         // Pass on what the player set. The effects fade to new values themselves, so this can be
         // done for every block. If there are no settings yet, both effects are off
         xQueuePeek(links->settings, &settings, 0);
-        fx_delay_set_note(delay, settings.note);
+        fx_delay_set_note(delay, settings.delay_note);
         fx_delay_set_mix(delay, settings.mix);
         fx_delay_set_feedback(delay, settings.feedback);
         fx_delay_set_enabled(delay, settings.delay_on);
-        fx_tremolo_set_note(tremolo, settings.note);
+        fx_tremolo_set_note(tremolo, settings.tremolo_note);
         fx_tremolo_set_depth(tremolo, settings.depth);
         fx_tremolo_set_enabled(tremolo, settings.tremolo_on);
+        fx_chain_set_tremolo_first(chain, settings.tremolo_first);
         click_set_enabled(click, settings.click_on);
         click_set_level(click, settings.click_level);
         output_set_gain(output, settings.output_gain);
@@ -110,9 +113,8 @@ static void audio_task(void *arg)
         // Take the hiss out first, so that the delay does not repeat it
         denoise_process(denoise, block, block, AUDIO_BLOCK_SAMPLES);
 
-        // Run the audio effects
-        fx_delay_process(delay, block, block, AUDIO_BLOCK_SAMPLES);
-        fx_tremolo_process(tremolo, block, block, AUDIO_BLOCK_SAMPLES);
+        // Run both effects, in the order that the player chose
+        fx_chain_process(chain, block, block, AUDIO_BLOCK_SAMPLES);
 
         // Make the click on its own, by adding it to silence, so that it can go to its own side
         memset(click_block, 0, sizeof(click_block));
@@ -150,6 +152,15 @@ esp_err_t task_audio_start(task_links_t *links)
     fx_tremolo_config_t tremolo_config = {.sample_rate_hz = AUDIO_SAMPLE_RATE_HZ};
     tremolo = fx_tremolo_create(&tremolo_config);
     if (tremolo == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    fx_chain_config_t chain_config = {
+        .sample_rate_hz = AUDIO_SAMPLE_RATE_HZ,
+        .delay = delay,
+        .tremolo = tremolo,
+    };
+    chain = fx_chain_create(&chain_config);
+    if (chain == NULL)
         return ESP_ERR_INVALID_ARG;
 
     click_config_t click_config = {

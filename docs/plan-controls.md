@@ -8,7 +8,8 @@ Moves what `make esp32/pedal_sim` does onto the board.
   [engine.c](../esp32/pedal_sim/engine.c) for the audio. If the board and the simulator
   disagree, the simulator is right.
 
-**Pins:** it fits. The controls need 18 of the 20 free pins; GPIO 2 and 48 are left over.
+**Pins:** it fits. The guitar and controls need 19 of the 22 free pins; GPIO 8, 21 and 48 are left
+over.
 
 ## What gets built
 
@@ -59,7 +60,7 @@ As before: Claude sets up the API and stubs, you write the logic, Claude writes 
 
 Wire one group at a time, in the order of wiring.md, and check each before the next.
 
-1. **Pins:** in `app_config.h`, done. The display's pins, GPIO 9 and 14, come with step 6.
+1. **Pins:** in `app_config.h`, done. The display's pins, GPIO 9 and 7, come with step 6.
 2. **Pots:** ADC "oneshot" driver, 12 dB, with calibration to millivolts. Average 8
    reads, then divide by `CONTROLS_POT_FULL_MV` to get a turn from 0 to 1.
 3. **Small buttons:** the same ADC. Turn the voltage into a button with the limits in

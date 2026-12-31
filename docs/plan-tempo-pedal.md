@@ -208,7 +208,7 @@ pedal follows the player.
 | Delay | on / off | on while the delay is on |
 | Tremolo | on / off | on while the tremolo is on |
 | Tap / Hold | keep it down 1 s: keep this tempo, or follow the player again. Tap 2+ times: set the tempo and the beat, and keep it. One tap does nothing | on while the tempo is held |
-| Click | on / off, mixed into OUT | on while the click is on, also while it waits for a tempo |
+| Click | on / off, on its own output | on while the click is on, also while it waits for a tempo |
 
 - Delay and Tremolo both off is the bypass.
 - **[owner] 2026-12-26:** Click is a footswitch, to turn it on while playing once the beat is
@@ -291,18 +291,19 @@ bit high for the ESP32's ADC, so add a 100 nF capacitor from each middle leg to 
 | Port | Where | Signal |
 |---|---|---|
 | IN, 1/4" mono | right side, 35 mm from the top | guitar → op-amp → ADC |
-| OUT, 1/4" mono | left side, 35 mm from the top | DAC left: guitar with effects, and the click |
+| OUT, 1/4" mono | left side, 35 mm from the top | DAC left: guitar with effects |
+| CLICK, 1/4" mono | place not chosen yet | DAC right: only the click |
 | USB | top edge | power and USB-MIDI |
 
-- **[owner] 2026-12-26:** the output is mono, with no separate click output. The click is
-  mixed into OUT.
+- **[owner] 2026-12-30:** the click gets its own output, on the DAC's right side. This replaces the
+  2026-12-26 decision to mix it into OUT. The firmware still plays the same sound on both sides.
 - **Input gain:** the 10 kΩ trim pot at the ADC stage, set once with the input level above. Retune
   `TRACKER_ON_LEVEL` after changing it.
 - **Output level:** the DAC is far louder than a guitar. Try 10 kΩ in series and 1 kΩ to
   ground before an amp; leave them out for a line input.
 
 **Pins:** 4 pots, 4 footswitches, 7 LEDs, 2 for the display and 1 for the small buttons is
-18, and 20 are free. Assigned in [wiring.md](../esp32/docs/wiring.md). How to build it all:
+18, plus 1 for the guitar, and 22 are free. Assigned in [wiring.md](../esp32/docs/wiring.md). How to build it all:
 [plan-controls.md](plan-controls.md).
 
 **Before cutting the box:**

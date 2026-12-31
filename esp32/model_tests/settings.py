@@ -23,6 +23,7 @@ def compare_settings(nb, component, app, private, c_only):
     for path, names in ((SRC / "main" / "app_config.h", app),
                         (SRC / "components" / component / f"{component}_priv.h", private)):
         defines = _read_defines(path)
+        defines.update((k, v) for k, v in c_driver.OVERRIDES.items() if k in defines)
         for c_name, model_name in names.items():
             if c_name not in defines:
                 problems.append(f"{c_name} is not in {path.name}")

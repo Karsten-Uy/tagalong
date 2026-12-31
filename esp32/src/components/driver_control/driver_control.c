@@ -8,6 +8,7 @@
 
 static const char *TAG = "driver_control";
 
+#define ADC_UNIT        ADC_UNIT_2 // the audio input uses all of ADC1
 #define ADC_READS       8  // averaged for each value, because a single one is noisy
 #define SWITCH_IGNORE   3  // reads to ignore a switch for after it changes, while it bounces
 #define BUTTON_READS    3  // equal reads in a row before a button counts
@@ -50,13 +51,13 @@ static int                     count  = 0;
 
   @param pin      GPIO number
   @param channel  Filled with the ADC channel of that pin
-  @return ESP_OK, or an error if the pin is not on ADC1
+  @return ESP_OK, or an error if the pin is not on ADC2
  */
 static esp_err_t driver_control_init_analog_pin(int pin, adc_channel_t *channel)
 {
     adc_unit_t unit;
     ESP_RETURN_ON_ERROR(adc_oneshot_io_to_channel(pin, &unit, channel), TAG, "GPIO %d is not analog", pin);
-    ESP_RETURN_ON_FALSE(unit == ADC_UNIT_1, ESP_ERR_INVALID_ARG, TAG, "GPIO %d is not on ADC1", pin);
+    ESP_RETURN_ON_FALSE(unit == ADC_UNIT, ESP_ERR_INVALID_ARG, TAG, "GPIO %d is not on ADC2", pin);
 
     const adc_oneshot_chan_cfg_t channel_cfg = {
         .atten    = ADC_ATTEN_DB_12, // the widest range, 0 to 3.1 V
@@ -66,19 +67,19 @@ static esp_err_t driver_control_init_analog_pin(int pin, adc_channel_t *channel)
 }
 
 /**
-  Set up ADC1, its voltage correction, and the pins of the pots and small buttons.
+  Set up ADC2, its voltage correction, and the pins of the pots and small buttons.
 
   @param config  Settings; uses pin_pot and pin_buttons
-  @return ESP_OK, or an error if a pin is not on ADC1 or the setup fails
+  @return ESP_OK, or an error if a pin is not on ADC2 or the setup fails
  */
 static esp_err_t driver_control_init_analog(const driver_control_config_t *config)
 {
-    const adc_oneshot_unit_init_cfg_t unit_cfg = {.unit_id = ADC_UNIT_1};
+    const adc_oneshot_unit_init_cfg_t unit_cfg = {.unit_id = ADC_UNIT};
     ESP_RETURN_ON_ERROR(adc_oneshot_new_unit(&unit_cfg, &adc), TAG, "ADC setup failed");
 
     // Every chip measures a little differently. This uses the correction stored in ours
     const adc_cali_curve_fitting_config_t cali_cfg = {
-        .unit_id  = ADC_UNIT_1,
+        .unit_id  = ADC_UNIT,
         .atten    = ADC_ATTEN_DB_12,
         .bitwidth = ADC_BITWIDTH_DEFAULT,
     };

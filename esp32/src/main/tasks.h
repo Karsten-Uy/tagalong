@@ -59,6 +59,7 @@ typedef struct {
     atomic_uint dropped_blocks; // the novelty task fell behind
     atomic_uint dropped_frames; // the tempogram task fell behind
     atomic_uint failed_writes;  // the audio output stopped
+    atomic_uint failed_reads;   // the audio input stopped
 } task_links_t;
 
 // The beat to use, from the novelty task

@@ -50,7 +50,7 @@ typedef enum {
     DRIVER_CONTROL_LED_COUNT,
 } driver_control_led_t;
 
-// Pins are GPIO numbers. The pots and the small buttons must be on ADC1: GPIO 1 to 10
+// Pins are GPIO numbers. The pots and the small buttons must be on ADC2: GPIO 11 to 20
 typedef struct {
     int pin_pot[DRIVER_CONTROL_POT_COUNT];
     int pin_switch[DRIVER_CONTROL_SWITCH_COUNT];

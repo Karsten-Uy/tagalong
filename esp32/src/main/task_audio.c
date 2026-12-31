@@ -1,6 +1,7 @@
 #include "app_config.h"
 #include "audio_source.h"
 #include "click.h"
+#include "denoise.h"
 #include "driver_audio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -11,6 +12,7 @@
 
 // Only this task uses these
 static float block[AUDIO_BLOCK_SAMPLES];
+static denoise_t *denoise;
 static fx_delay_t *delay;
 static fx_tremolo_t *tremolo;
 static pedal_settings_t settings = {.beat.start_bpm = TEMPO_MIN_BPM}; // until the first one arrives
@@ -28,11 +30,14 @@ static void audio_task(void *arg)
     uint32_t last_frame = 0;
 
     while (1) {
-        // Get the next block of audio
-        audio_source_read(block, AUDIO_BLOCK_SAMPLES);
+        // Get the next block of audio. If that fails, the block is silent
+        if (audio_source_read(block, AUDIO_BLOCK_SAMPLES) != ESP_OK) {
+            atomic_fetch_add(&links->failed_reads, 1);
+        }
 
         // Pass on a copy before the effects, so that the tracker hears the playing and not the
-        // repeats. Only send whole blocks, or every later one would be cut in the wrong place
+        // repeats, and also what is too soft for the noise gate. Only send whole blocks, or every
+        // later one would be cut in the wrong place
         if (xStreamBufferSpacesAvailable(links->blocks) >= sizeof(block)) {
             xStreamBufferSend(links->blocks, block, sizeof(block), 0);
         } else {
@@ -69,6 +74,9 @@ static void audio_task(void *arg)
         click_set_enabled(click, settings.click_on);
         click_set_level(click, settings.click_level);
 
+        // Take the hiss out first, so that the delay does not repeat it
+        denoise_process(denoise, block, block, AUDIO_BLOCK_SAMPLES);
+
         // Run the audio effects
         fx_delay_process(delay, block, block, AUDIO_BLOCK_SAMPLES);
         fx_tremolo_process(tremolo, block, block, AUDIO_BLOCK_SAMPLES);
@@ -89,6 +97,11 @@ static void audio_task(void *arg)
 esp_err_t task_audio_start(task_links_t *links)
 {
     // Create the objects that alter audio
+    denoise_config_t denoise_config = {.sample_rate_hz = AUDIO_SAMPLE_RATE_HZ};
+    denoise = denoise_create(&denoise_config);
+    if (denoise == NULL)
+        return ESP_ERR_INVALID_ARG;
+
     fx_delay_config_t delay_config = {.sample_rate_hz = AUDIO_SAMPLE_RATE_HZ,
                                       .tempo_min_bpm = TEMPO_MIN_BPM};
     delay = fx_delay_create(&delay_config);

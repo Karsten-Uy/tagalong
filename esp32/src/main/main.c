@@ -39,6 +39,7 @@ void app_main(void) {
     };
     ESP_ERROR_CHECK(driver_audio_init(&driver_audio_cfg));
 
+    // After the output, because the search for a quiet start needs its clocks to be running
     ESP_ERROR_CHECK(audio_source_init());
 
     driver_midi_config_t driver_midi_cfg = {
@@ -80,9 +81,10 @@ void app_main(void) {
             ESP_LOGW(TAG, "no tempo yet");
         }
 
-        ESP_LOGI(TAG, "dropped blocks %u, dropped frames %u, failed writes %u",
+        ESP_LOGI(TAG, "dropped blocks %u, dropped frames %u, failed writes %u, failed reads %u",
                 atomic_load(&links.dropped_blocks),
                 atomic_load(&links.dropped_frames),
-                atomic_load(&links.failed_writes));
+                atomic_load(&links.failed_writes),
+                atomic_load(&links.failed_reads));
     }
 }

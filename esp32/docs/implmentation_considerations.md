@@ -3,8 +3,8 @@
 Why the firmware is written the way it is, mostly where it differs from the
 Python model (`model/tempogram.ipynb`) or from the obvious choice.
 
-A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
-**update** is one tempogram measurement (64 frames, 372 ms).
+A **frame** is one novelty value (one STFT hop, 256 samples, 6.1 ms). An
+**update** is one tempogram measurement (64 frames, 393 ms).
 
 ## Numbers and memory
 
@@ -12,7 +12,7 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 | --- | --- |
 | `float`, not `double` | The ESP32-S3 has hardware for `float` only; `double` runs in software and is many times slower. Literals need the `f` (`60.0f`) and maths calls need the `f` versions (`floorf`), or C silently switches to `double`. `-Wdouble-promotion` warns about it |
 | Time is counted in whole frames (`uint32_t`), not added up in seconds | A `float` clock loses precision as it grows, but an integer count stays exact. It wraps after 289 days, and unsigned subtraction still gives the right age across the wrap |
-| Energy is summed fresh for each update, not kept as a running sum | Adding and subtracting `float`s leaves a small error that builds up. After loud playing it could hide the silence. 172 additions every 372 ms cost almost nothing |
+| Energy is summed fresh for each update, not kept as a running sum | Adding and subtracting `float`s leaves a small error that builds up. After loud playing it could hide the silence. 172 additions every 393 ms cost almost nothing |
 | Fixed-size arrays, and memory allocated only at setup | `malloc` can take an unpredictable time or fail partway through a song. `tracker_create` returns `NULL` if a setting needs more room than an array has |
 | Built with `-O2`, not ESP-IDF's default debug setting (`-Og`) | At `-Og`, novelty and tracker took up to 60% of a frame. The limit is 50%, to leave room for the other tasks. `-O2` alone brought it to 51% |
 | Settings are checked before allocating | A `create` that refuses its settings then has nothing to free |
@@ -22,11 +22,13 @@ A **frame** is one novelty value (one STFT hop, 256 samples, 5.8 ms). An
 
 | Decision | Why |
 | --- | --- |
-| 44.1 kHz, not 48 kHz | The model was tuned and tested at 44.1 kHz. 48 kHz would change every frame length and sound no better for guitar |
+| 41.667 kHz, not 44.1 kHz | The DAC's clocks leak into the ESP32's own ADC. At exactly half of the ADC's rate, the leak is a steady voltage; at 44.1 kHz it is a hum near C3. The model was tuned at 44.1 kHz, so frames are 6% longer than there |
+| The guitar input restarts until it is quiet | The hiss depends on when the ADC measures compared to the DAC's clocks, which differs at every start. A bad start was up to 27 dB louder |
+| The hiss reduction comes after the copy for the tracker | The noise gate would hide soft playing from the tracker |
 | Audio block (128) is separate from the STFT hop (256) | The block sets the delay the player hears; the hop sets how finely the tracker sees time. A 128 block gives an estimated 9 ms from input to output, against 17 ms for 256 |
-| 3 DMA blocks | Each queued block adds 2.9 ms of delay, but too few leave no slack when the audio task runs late |
+| 3 DMA blocks | Each queued block adds 3.1 ms of delay, but too few leave no slack when the audio task runs late |
 | `auto_clear` on | If audio is late, the output goes silent instead of repeating the last blocks as a buzz |
-| Write timeout of 100 ms, not forever | Room normally frees up every 2.9 ms, so 100 ms means the output has stopped. An error is easier to find than a stuck task. Under 10 ms (one RTOS tick) would round down to no wait at all |
+| Write timeout of 100 ms, not forever | Room normally frees up every 3.1 ms, so 100 ms means the output has stopped. An error is easier to find than a stuck task. Under 10 ms (one RTOS tick) would round down to no wait at all |
 | `driver_audio_write` returns errors without logging them | Logging is slow, and this runs in the audio task |
 | Samples are clipped, then scaled by 2147483520, not 2^31 | Full scale would overflow `int32_t`. 2147483520 is the largest `float` below 2^31 |
 

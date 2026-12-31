@@ -18,10 +18,11 @@ esp_err_t tasks_create_links(task_links_t *links)
     links->beat = xQueueCreate(1, sizeof(beat_frame_t));
     links->settings = xQueueCreate(1, sizeof(pedal_settings_t));
 
-    // Set the three counts to 0 with atomic_init
+    // Set the counts to 0 with atomic_init
     links->dropped_blocks = 0;
     links->dropped_frames = 0;
     links->failed_writes = 0;
+    links->failed_reads = 0;
 
     // If they are NULL, that means the chip ran out of memory and return that status
     if (links->blocks == NULL || links->frames == NULL || links->measurements == NULL ||

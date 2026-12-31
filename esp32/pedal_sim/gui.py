@@ -23,7 +23,7 @@ except ImportError:
 
 ESP32 = Path(__file__).resolve().parents[1]
 RECORDINGS = ESP32.parent / "data" / "wav"
-RATE = 44100
+RATE = 41667  # AUDIO_SAMPLE_RATE_HZ in app_config.h
 BLOCK = 512  # samples per call; a multiple of AUDIO_BLOCK_SAMPLES
 LIVE = "Live input"
 
@@ -138,9 +138,10 @@ class Player:
             self.stream = sd.Stream(channels=(1, 2), callback=self._live_callback, **settings)
         else:
             samples, rate = sf.read(RECORDINGS / source, dtype="float32", always_2d=True)
+            clip = samples.mean(axis=1)
             if rate != RATE:
-                raise ValueError(f"{source} is {rate} Hz, and must be {RATE}")
-            self.clip, self.position = samples.mean(axis=1), 0
+                clip = np.interp(np.arange(0, len(clip) - 1, rate / RATE), np.arange(len(clip)), clip)
+            self.clip, self.position = clip.astype(np.float32), 0
             self.stream = sd.OutputStream(channels=2, callback=self._clip_callback, **settings)
         self.stream.start()
 

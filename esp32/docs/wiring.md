@@ -1,8 +1,8 @@
 # Wiring
 
 **Build this in stages.** Get a clean sine out of the DAC before adding
-the ADC, so that if something is silent you know which half to look at. The
-controls (stage 3) need only stage 1, so they can come before the ADC.
+the guitar, so that if something is silent you know which half to look at. The
+controls (stage 3) need only stage 1, so they can come before the guitar.
 
 Unplug USB before changing any wire.
 
@@ -30,10 +30,13 @@ flowchart LR
         DXSMT["XSMT"]
         DA3V3["A3V3 (3.3 V out)"]
         DCFG["FMT, DEMP, FLT"]
-        DOUT["Line out L / R / G"]
+        DL["Line out L"]
+        DR["Line out R"]
+        DG["Line out G"]
     end
 
-    AMP["Powered speaker or audio interface"]
+    OUT["OUT: amp, speaker or audio interface"]
+    CLICK["CLICK: headphone amp or mixer"]
 
     E5V -->|power| DVIN
     EGND --- DGND
@@ -43,7 +46,10 @@ flowchart LR
     E17 -->|audio data| DDIN
     DA3V3 -->|unmute| DXSMT
     EGND --- DCFG
-    DOUT --> AMP
+    DL -->|pedal output| OUT
+    DR -->|click only| CLICK
+    DG ---|ground| OUT
+    DG ---|ground| CLICK
 ```
 
 | ESP32-S3 | PCM5102 | Signal | Notes |
@@ -51,9 +57,22 @@ flowchart LR
 | 5V | VIN | Power | Check the label on your module first |
 | GND | GND | Ground | |
 | GND | SCK | – | Grounded so the DAC makes its own master clock from BCK |
-| GPIO 15 | BCK | Bit clock (BCLK) | 2.8 MHz at 44.1 kHz with 32-bit slots |
-| GPIO 16 | LCK | Left/right clock (LRCK, WS) | 44.1 kHz |
+| GPIO 15 | BCK | Bit clock (BCLK) | 2.67 MHz at 41.667 kHz with 32-bit slots |
+| GPIO 16 | LCK | Left/right clock (LRCK, WS) | 41.667 kHz |
 | GPIO 17 | DIN | Audio data, ESP32 → DAC | |
+
+### Outputs
+
+Each output is its own mono jack.
+
+| DAC line out | Connect to | Sound |
+|---|---|---|
+| L | Tip of the OUT jack | The pedal's output: guitar with effects |
+| R | Tip of the CLICK jack | Only the click |
+| G | Sleeve of both jacks | Ground |
+
+- **Keep L and R apart.** Never join them, or the two outputs drive each other.
+- **The firmware does not split them yet.** Both sides still play the same sound, click included.
 
 ### DAC settings
 
@@ -74,131 +93,109 @@ For a permanent build, bridge the jumpers instead: H3L (XSMT) to H, and H1L
 (FLT), H2L (DEMP) and H4L (FMT) to L. Remove the wires first: a pin wired one
 way and bridged the other shorts 3.3 V to GND.
 
-## Stage 2: add the ADC
+## Stage 2: add the guitar
 
-The stage 1 wires stay as they are. The ADC **shares both clock wires** with
-the DAC, so the two always run at exactly the same rate.
+The stage 1 wires stay as they are. The guitar goes through an op-amp into the **ESP32's own ADC**,
+on GPIO 1.
 
 ```mermaid
 flowchart LR
-    FE["Guitar input (LM358P)"]
-
-    subgraph ADC["PCM1808 ADC module"]
-        direction TB
-        AIN["L in"]
-        AOUT["OUT"]
-        ASCK["SCK"]
-        ABCK["BCK"]
-        ALRC["LRC"]
-        APWR["5V and 3.3V"]
-        ACFG["GND, FMT, MD0, MD1"]
-    end
+    JACK["Guitar jack"]
+    OP["Op-amp (LM358P)"]
+    RC["1 kΩ, with 10 nF to GND"]
 
     subgraph ESP["ESP32-S3"]
         direction TB
-        E21["GPIO 21"]
-        E18["GPIO 18"]
+        E1["GPIO 1"]
         E15["GPIO 15"]
         E16["GPIO 16"]
         E17["GPIO 17"]
-        EPWR["5V and 3.3V"]
-        EGND["GND"]
     end
 
-    subgraph DAC["PCM5102 DAC module"]
-        direction TB
-        DBCK["BCK"]
-        DLCK["LCK"]
-        DDIN["DIN"]
-    end
+    DAC["PCM5102 DAC module"]
 
-    FE -->|1 µF| AIN
-    AOUT -->|audio data| E21
-    E18 -->|master clock| ASCK
-    E15 -->|bit clock| ABCK
-    E16 -->|left/right clock| ALRC
-    E15 -->|bit clock| DBCK
-    E16 -->|left/right clock| DLCK
-    E17 -->|audio data| DDIN
-    EPWR -->|power| APWR
-    EGND --- ACFG
+    JACK -->|1 MΩ, 100 nF| OP
+    OP -->|pin 7| RC
+    RC --> E1
+    E15 -->|bit clock| DAC
+    E16 -->|left/right clock| DAC
+    E17 -->|audio data| DAC
 ```
 
-| ESP32-S3 | PCM1808 | Signal | Notes |
-|---|---|---|---|
-| 5V | 5V | Analog power | |
-| 3.3V | 3.3V | Digital power | Sets the OUT level to 3.3 V, which is safe for the ESP32 |
-| GND | GND | Ground | |
-| GPIO 18 | SCK | Master clock (MCLK) | 11.29 MHz (256 × 44.1 kHz). Keep this wire short |
-| GPIO 15 | BCK | Bit clock | Same GPIO as the DAC's BCK |
-| GPIO 16 | LRC | Left/right clock | Same GPIO as the DAC's LCK |
-| GPIO 21 | OUT | Audio data, ADC → ESP32 | |
-| GND | FMT | – | Selects I2S format |
-| GND | MD0, MD1 | – | Slave mode: the ESP32 supplies the clocks |
+- **Keep the wire to GPIO 1 short,** and away from GPIO 15, 16 and 17. Their clocks leak into the
+  ADC.
+- **Why 41.667 kHz:** it is half of the ADC's rate. At 44.1 kHz, the leaking clocks make a steady
+  hum near C3.
+- **The guitar needs all of ADC1** (GPIO 1 to 10), so the pots and small buttons are on ADC2.
 
-**"SCK" is wired differently on the two boards.** On the DAC it goes to GND.
-On the ADC it needs the master clock from GPIO 18, or the ADC outputs nothing.
+**The PCM1808 is not used.** The first module smoked at power-on on 2026-12-30, from its middle
+capacitor. The cause is not known. Do not power a replacement until it is.
 
 ### Guitar input (LM358P)
 
-The op-amp makes the guitar signal strong enough for the PCM1808. It runs from the board's 5 V, so
+The op-amp makes the guitar signal strong enough for the ADC. It runs from the board's 5 V, so
 there is no 9 V anywhere. One LM358P holds both op-amps: **A** is a buffer, so that the guitar
 keeps its treble, and **B** adds the gain.
 
 ```
-POWER    ESP32 5V ──[ 47 Ω ]──┬── "5V clean" ── pin 8
-                              ├──[ 100 µF ]── GND      (+ side to 5V clean)
-                              └──[ 100 nF ]── GND      (close to the chip)
+POWER    ESP32 5V ──[ 100 Ω ]──┬── "5V clean" ── pin 8
+                               ├──[ 100 µF ]── GND     (+ side to 5V clean)
+                               └──[ 100 nF ]── GND     (close to the chip)
          GND ── pin 4
 
-MIDPOINT 5V clean ──[ 18 kΩ ]──┬── "MID", about 1.75 V
-                               ├──[ 10 kΩ ]── GND
-                               └──[ 47 µF ]── GND      (+ side to MID)
+MIDPOINT 5V clean ──[ 10 kΩ ]──[ 10 kΩ ]──┬── "MID", about 1.6 V
+                                          ├──[ 10 kΩ ]── GND
+                                          └──[ 100 µF ]── GND  (+ side to MID)
 
-A:       IN jack tip ──┬──[ 100 nF ]──┬── pin 3
-BUFFER                 └─[ 1 MΩ ]─ GND └──[ 1 MΩ ]── MID
+A:       IN jack tip ──┬──[ 1 MΩ ]──[ 100 nF ]──┬── pin 3
+BUFFER                 └─[ 1 MΩ ]─ GND          └──[ 1 MΩ ]── MID
          IN jack sleeve ── GND
          pin 1 ──┬── pin 2
                  ├── pin 5
-                 └──[ 4.7 kΩ ]── GND
+                 └──[ 5.1 kΩ ]── GND
 
 B:       pin 7 ──┬──[ 10 kΩ trim pot ]──┬── pin 6
-GAIN             │                      └──[ 3.3 kΩ ]──[ 10 µF ]── GND   (+ side to 3.3 kΩ)
-                 ├──[ 4.7 kΩ ]── GND
-                 └──[ 1 µF ]── PCM1808 "L in"
+GAIN             │                      └──[ 3.9 kΩ ]──[ 10 µF ]── GND   (+ side to 3.9 kΩ)
+                 ├──[ 5.1 kΩ ]── GND
+                 └──[ 1 kΩ ]──┬── GPIO 1
+                              └──[ 10 nF ]── GND     (marked 103, close to GPIO 1)
 ```
 
 The chip from above, with the notch at the top:
 
 | Pin | Connects to | | Pin | Connects to |
 |---|---|---|---|---|
-| 1, out A | pins 2 and 5, 4.7 kΩ to GND | | 8, power | 5V clean |
-| 2, − A | pin 1 | | 7, out B | trim pot, 4.7 kΩ to GND, 1 µF to the PCM1808 |
-| 3, + A | 100 nF from the guitar, 1 MΩ to MID | | 6, − B | trim pot, 3.3 kΩ |
+| 1, out A | pins 2 and 5, 5.1 kΩ to GND | | 8, power | 5V clean |
+| 2, − A | pin 1 | | 7, out B | trim pot, 5.1 kΩ to GND, 1 kΩ to GPIO 1 |
+| 3, + A | 1 MΩ and 100 nF from the guitar, 1 MΩ to MID | | 6, − B | trim pot, 3.9 kΩ |
 | 4, GND | GND | | 5, + B | pin 1 |
 
+- **The 1 MΩ before the 100 nF:** halves the signal, together with the 1 MΩ to MID, so that a loud
+  guitar at full volume does not clip. If the loudest pickup still clips, put another 1 MΩ in a row
+  with it, which cuts the signal to a third.
 - **Trim pot:** use the middle leg and one outer leg, and join the unused outer leg to the middle.
-  The gain is 1 + (pot / 3.3 kΩ), so 1 to 4. Start at the lowest.
-- **Why 1.75 V:** on 5 V, the LM358P's output only reaches about 3.5 V. The middle of that leaves the
-  most room both ways, 3.5 V in all. The PCM1808 clips at about 3 V.
-- **Why the two 4.7 kΩ:** without them the LM358P adds a small glitch each time its output changes
+  The gain of B is 1 + (pot / 3.9 kΩ), so 1 to 3.6, or 0.5 to 1.8 with the halving. Start at the lowest,
+  which reads about 0 Ω between pins 6 and 7 with the power off. The hardest strum should peak
+  around -6 dB in `audio_in_test`.
+- **Why 1.6 V:** the LM358P's output only gets to about 1.5 V below its supply, so about 3.3 V here.
+  The middle of that leaves the most room both ways. The ADC measures up to about 3.1 V.
+- **Why the two 5.1 kΩ:** without them the LM358P adds a small glitch each time its output changes
   from pushing to pulling current. They leave it only pushing, except on the loudest peaks.
-- **The 1 µF:** ceramic or film, which have no + side.
+- **No capacitor between pin 7 and the 1 kΩ:** the ADC cannot measure below 0 V, so it needs the
+  1.6 V. The firmware takes it off.
+- **The 100 µF at MID:** keeps MID steady. Anything from 10 µF works. MID takes a few seconds to
+  settle after power-on.
+- **The values are not exact:** 20% off is fine. Only the three 10 kΩ at MID should be alike.
 
-**Check before connecting the PCM1808,** with no guitar plugged in:
+**Check before connecting GPIO 1,** with no guitar plugged in:
 
 | Measure to GND | Expect |
 |---|---|
-| Pin 8 | 4.7 to 5 V |
-| MID | 1.7 to 1.8 V |
-| Pins 1 and 7 | 1.7 to 2.0 V, both nearly the same |
+| Pin 8 | 4.5 to 5 V |
+| MID | 1.5 to 1.7 V |
+| Pins 1 and 7 | 1.5 to 1.9 V, both nearly the same. **Never above 3.3 V** |
 
-**If it sounds bad, swap in an MCP602 or MCP6022.** They have the same pins. Unplug USB, put the
-new chip in the same socket, and change the 18 kΩ to 10 kΩ, which moves MID to 2.5 V. The two 4.7 kΩ
-can come out. **Never give those chips more than 5.5 V.**
-
-**To test the PCM1808 without this circuit,** connect a phone or a laptop's headphone output to
-L in through the 1 µF capacitor, with the grounds joined. Start at a low volume.
+**Do not swap in an MCP602 or MCP6022.** Their output can reach 5 V, which can damage GPIO 1.
 
 ## Stage 3: the controls
 
@@ -220,10 +217,10 @@ each pot:   other outer leg ── GND
 
 | ESP32-S3 | Pot |
 |---|---|
-| GPIO 4 | Mix |
-| GPIO 5 | Feedback |
-| GPIO 6 | Depth |
-| GPIO 7 | Note |
+| GPIO 11 | Mix |
+| GPIO 12 | Feedback |
+| GPIO 13 | Depth |
+| GPIO 14 | Note |
 
 - **Why the 1 kΩ:** the ESP32's analog input only measures up to 3.1 V. On a full 3.3 V, the last
   6% of every knob would do nothing. Four 50 kΩ pots in parallel are 12.5 kΩ, so the rail sits at
@@ -239,9 +236,9 @@ One side to the GPIO, the other to GND. No resistor: the ESP32 has pull-ups insi
 | ESP32-S3 | Footswitch |
 |---|---|
 | GPIO 10 | Delay |
-| GPIO 11 | Tremolo |
-| GPIO 12 | Tap / Hold |
-| GPIO 13 | Click |
+| GPIO 4 | Tremolo |
+| GPIO 5 | Tap / Hold |
+| GPIO 6 | Click |
 
 ### LEDs
 
@@ -255,19 +252,20 @@ GPIO → resistor → long leg; short leg → GND.
 | GPIO 39 | Beat | yellow | 330 Ω |
 | GPIO 38 | Hold | green | 100 Ω |
 | GPIO 47 | Slower | white | 100 Ω |
-| GPIO 1 | Faster | white | 100 Ω |
+| GPIO 2 | Faster | white | 100 Ω |
 
 Blue, white and many green LEDs need about 3 V, which leaves only 0.3 V for the resistor, so they
-get a small one. If one is still too dim, use another colour. Beat may glow faintly during
+get a small one. If one is still too dim, use another colour. The board's own IO2 LED lights up
+with Faster. Beat may glow faintly during
 start-up, because the chip pulls GPIO 39 up until the firmware takes over.
 
 ### Small buttons
 
-Five buttons on one pin. Each connects GPIO 8 to GND through its own resistor, which gives its own
+Five buttons on one pin. Each connects GPIO 18 to GND through its own resistor, which gives its own
 voltage:
 
 ```
-3.3V ──[ 10 kΩ ]──┬── GPIO 8
+3.3V ──[ 10 kΩ ]──┬── GPIO 18
                   ├──[ 100 nF ]── GND
                   ├── Level ──────────────── GND
                   ├── Volume − ──[ 2 kΩ ]──── GND
@@ -294,7 +292,7 @@ This 10 kΩ goes to 3.3V itself, not to the pot rail.
 | 3.3V | VCC |
 | GND | GND |
 | GPIO 9 | CLK |
-| GPIO 14 | DIO |
+| GPIO 7 | DIO |
 
 **VCC must be 3.3 V, not 5 V.** The module can pull CLK and DIO up to its VCC, and 5 V can damage
 the ESP32's pins.
@@ -308,9 +306,7 @@ phone charger or a power bank.
 flowchart LR
     USB["USB: laptop, charger or power bank"] --> ESP["ESP32 board"]
     ESP -->|5V| DAC["DAC"]
-    ESP -->|5V| ADCA["PCM1808, analog side"]
-    ESP -->|"5V through 47 Ω"| OP["LM358P"]
-    ESP -->|3.3V| ADCD["PCM1808, digital side"]
+    ESP -->|"5V through 100 Ω"| OP["LM358P"]
     ESP -->|3.3V| CTRL["Pots, small buttons, display"]
 ```
 
@@ -327,12 +323,13 @@ and no SD card, so those cannot take any pins
 
 | | GPIOs | Count |
 |---|---|---|
-| Free after audio, USB and the pins to avoid | 1, 2, 4–14, 38–42, 47, 48 | 20 |
-| Used by the controls | all of those except 2 and 48 | 18 |
-| **Left over** | **2, 48** | **2** |
+| Free after the DAC, USB and the pins to avoid | 1, 2, 4–14, 18, 21, 38–42, 47, 48 | 22 |
+| Used by the guitar | 1 | 1 |
+| Used by the controls and display | 2, 4–7, 9–14, 18, 38–42, 47 | 18 |
+| **Left over** | **8, 21, 48** | **3** |
 
-GPIO 2 also drives the small IO2 LED on the board, and 48 the RGB LED. Both are best as outputs,
-such as GPIO 2 for the relay bypass later. Do not put a pot on 2.
+GPIO 48 also drives the RGB LED on the board, so it is best as an output. Use 21 for the relay
+bypass later.
 
 In the order of the board's pins, from the end with the antenna:
 
@@ -340,27 +337,28 @@ In the order of the board's pins, from the end with the antenna:
 |---|---|---|---|
 | 3V3 | 3.3 V supply | 43 | UART: flashing and `printf` |
 | EN | – | 44 | UART |
-| **4** | Mix pot | **1** | Faster LED |
-| **5** | Feedback pot | 2 | *spare* |
-| **6** | Depth pot | **42** | Delay LED |
-| **7** | Note pot | **41** | Tremolo LED |
-| **15** | I2S bit clock, DAC and ADC | **40** | Click LED |
-| **16** | I2S left/right clock, DAC and ADC | **39** | Beat LED |
+| **4** | Tremolo switch | **1** | **Guitar** |
+| **5** | Tap / Hold switch | **2** | Faster LED |
+| **6** | Click switch | **42** | Delay LED |
+| **7** | Display DIO | **41** | Tremolo LED |
+| **15** | I2S bit clock to the DAC | **40** | Click LED |
+| **16** | I2S left/right clock to the DAC | **39** | Beat LED |
 | **17** | I2S data to the DAC | **38** | Hold LED |
-| **18** | Master clock to the ADC (stage 2) | 37, 36, 35 | **do not use:** PSRAM |
-| **8** | Small buttons | 0 | avoid: boot |
+| **18** | Small buttons | 37, 36, 35 | **do not use:** PSRAM |
+| 8 | *spare* | 0 | avoid: boot |
 | 3 | avoid: boot | 45 | avoid: boot |
 | 46 | avoid: boot | 48 | *spare* |
 | **9** | Display CLK | **47** | Slower LED |
-| **10** | Delay switch | **21** | Data from the ADC (stage 2) |
-| **11** | Tremolo switch | 20, 19 | native USB, for USB-MIDI |
-| **12** | Tap / Hold switch | GND | ground |
-| **13** | Click switch | | |
-| **14** | Display DIO | | |
+| **10** | Delay switch | 21 | *spare* |
+| **11** | Mix pot | 20, 19 | native USB, for USB-MIDI |
+| **12** | Feedback pot | GND | ground |
+| **13** | Depth pot | | |
+| **14** | Note pot | | |
 | 5V | 5 V supply | | |
 
-The pots and the small buttons have to stay on GPIO 1–10, which belong to ADC1. The other pins can
-be swapped if the wiring is easier: change them in `app_config.h` too.
+The guitar has to stay on GPIO 1–10, which belong to ADC1, and the pots and small buttons on
+GPIO 11–18, which belong to ADC2. The other pins can be swapped if the wiring is easier: change them
+in `app_config.h` too.
 
 ## First power-up
 

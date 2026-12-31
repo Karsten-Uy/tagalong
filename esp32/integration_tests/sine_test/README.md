@@ -27,7 +27,7 @@ log.
 |---|---|
 | Signal | 440 Hz sine (A4), the same on left and right |
 | Amplitude | 0.1 of full scale (-20 dBFS) |
-| Sample rate | 44.1 kHz |
+| Sample rate | 41.667 kHz (`AUDIO_SAMPLE_RATE_HZ`) |
 | Block size | 128 samples |
 | Duration | Until the board is reset or reflashed |
 

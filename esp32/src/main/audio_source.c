@@ -1,7 +1,10 @@
 #include "audio_source.h"
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 #include "app_config.h"
+#include "driver_audio_in.h"
+#include "esp_check.h"
 #include "esp_log.h"
 #include "esp_partition.h"
 
@@ -27,8 +30,28 @@ static const char *TAG = "audio_source";
 static const int16_t *clip; // NULL: there is none, so play the click
 static int clip_length;     // samples
 
+/**
+  Set up the guitar input.
+
+  @return ESP_OK, or an error if the setup fails
+ */
+static esp_err_t init_guitar(void)
+{
+    const driver_audio_in_config_t config = {
+        .sample_rate_hz  = AUDIO_SAMPLE_RATE_HZ,
+        .read_timeout_ms = AUDIO_READ_TIMEOUT_MS,
+        .pin             = AUDIO_PIN_GUITAR,
+    };
+    ESP_RETURN_ON_ERROR(driver_audio_in_init(&config), TAG, "guitar input failed");
+    ESP_RETURN_ON_ERROR(driver_audio_in_find_quiet_start(), TAG, "no quiet start");
+    ESP_LOGI(TAG, "playing the guitar");
+    return ESP_OK;
+}
+
 esp_err_t audio_source_init(void)
 {
+    if (AUDIO_LIVE_INPUT) return init_guitar();
+
     const esp_partition_t *partition =
         esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "clip");
     if (partition == NULL) {
@@ -94,11 +117,21 @@ static void read_clip(float *block, int num_samples)
     }
 }
 
-void audio_source_read(float *block, int num_samples)
+esp_err_t audio_source_read(float *block, int num_samples)
 {
+    if (AUDIO_LIVE_INPUT) {
+        esp_err_t err = driver_audio_in_read(block, (size_t)num_samples);
+        if (err != ESP_OK) {
+            // Silence, or the last block would repeat as a buzz
+            memset(block, 0, (size_t)num_samples * sizeof(*block));
+        }
+        return err;
+    }
+
     if (clip != NULL) {
         read_clip(block, num_samples);
     } else {
         read_click(block, num_samples);
     }
+    return ESP_OK;
 }

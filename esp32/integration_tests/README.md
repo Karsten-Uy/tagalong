@@ -18,6 +18,7 @@ folder here is its own small ESP-IDF project.
 | Folder | Checks | Needs |
 |---|---|---|
 | `sine_test` | Clean audio from the firmware to the DAC output | DAC and speaker |
+| `audio_in_test` | How good the ESP32's own ADC sounds, and if a knob can be read at the same time | DAC, speaker, the guitar input circuit and one pot |
 | `controls_test` | The pots, footswitches, small buttons and LEDs | The controls, as far as they are wired |
 | `timing_test` | The effects, novelty, tempogram, tracker and MIDI clock are fast enough | Only the board |
 

@@ -2,15 +2,15 @@
 #include "esp_err.h"
 
 /*
-  Where the audio comes from, for as long as there is no ADC: a recording in flash
-  ("make clip"), or a click at a steady tempo if there is none. The ADC's input will
-  replace this, and nothing else has to change.
+  Where the audio comes from: the guitar if AUDIO_LIVE_INPUT is 1. Otherwise a recording in
+  flash ("make clip"), or a click at a steady tempo if there is none.
 */
 
 /**
-  Look for a recording in flash. Call once, before audio_source_read.
+  Set up the guitar input, or look for a recording in flash. Call once, before audio_source_read.
+  The guitar input takes up to two seconds, because it looks for a start with little hiss.
 
-  @return ESP_OK, also if there is no recording, or an error if flash cannot be read
+  @return ESP_OK, also if there is no recording, or an error if the setup fails
  */
 esp_err_t audio_source_init(void);
 
@@ -18,7 +18,8 @@ esp_err_t audio_source_init(void);
   Get the next block of audio. A recording starts again when it ends. Not
   thread-safe: use it from one task only.
 
-  @param block        Filled with mono samples, -1 to 1
+  @param block        Filled with mono samples, -1 to 1. Silence if the input fails
   @param num_samples  Number of samples
+  @return ESP_OK, or an error if the input failed
  */
-void audio_source_read(float *block, int num_samples);
+esp_err_t audio_source_read(float *block, int num_samples);
